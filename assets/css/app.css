@@ -268,3 +268,88 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- Toolbar, Sync UI & RTL Arabic support ---------- */
+.toolbar-count { margin-inline-start: auto; color: var(--muted); font-size: 11px; }
+.topbar-actions { gap: 10px; }
+.lang-toggle { font-family: "Cairo", "DM Sans", sans-serif; }
+.data-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.sync-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }
+.checkbox-row { display: flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.checkbox-row input { width: 17px; height: 17px; min-height: 17px; accent-color: var(--accent); cursor: pointer; }
+.btn-wrap { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.btn[disabled] { opacity: .58; cursor: wait; transform: none; }
+.file-input-hidden { display: none; }
+
+html[dir="rtl"] body,
+html[dir="rtl"] .brand,
+html[dir="rtl"] .brand small,
+html[dir="rtl"] .page-heading h1,
+html[dir="rtl"] .panel-title,
+html[dir="rtl"] .stat-value,
+html[dir="rtl"] .progress-ring text,
+html[dir="rtl"] .progress-copy strong,
+html[dir="rtl"] .date-block strong,
+html[dir="rtl"] .subject-card h3,
+html[dir="rtl"] .empty-state h3 {
+  font-family: "Cairo", "DM Sans", sans-serif;
+  letter-spacing: 0;
+}
+html[dir="rtl"] .eyebrow,
+html[dir="rtl"] .sidebar-label,
+html[dir="rtl"] .pill,
+html[dir="rtl"] .data-table th {
+  letter-spacing: 0;
+}
+html[dir="rtl"] .sidebar {
+  inset: 0 0 0 auto;
+  border-right: 0;
+  border-left: 1px solid var(--border);
+}
+html[dir="rtl"] .main-area {
+  margin-left: 0;
+  margin-right: var(--sidebar);
+}
+html[dir="rtl"] .nav-link:hover {
+  transform: translateX(-2px);
+}
+html[dir="rtl"] .legend-dot {
+  margin-right: 0;
+  margin-left: 5px;
+}
+html[dir="rtl"] .deadline-status {
+  text-align: left;
+}
+html[dir="rtl"] .data-table th {
+  text-align: right;
+}
+html[dir="rtl"] .data-table th:first-child {
+  border-radius: 0 8px 8px 0;
+}
+html[dir="rtl"] .data-table th:last-child {
+  border-radius: 8px 0 0 8px;
+}
+html[dir="rtl"] .toast-close {
+  margin-left: 0;
+  margin-right: auto;
+}
+html[dir="rtl"] .calendar-grid {
+  border-left: 0;
+  border-right: 1px solid var(--border);
+}
+html[dir="rtl"] .calendar-cell {
+  border-right: 0;
+  border-left: 1px solid var(--border);
+}
+html[dir="rtl"] .calendar-task.high {
+  border-left: 0;
+  border-right: 2px solid var(--error);
+}
+@media (max-width: 1180px) {
+  .data-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  html[dir="rtl"] .main-area { margin-right: 0; }
+  html[dir="rtl"] .sidebar { transform: translateX(100%); }
+  html[dir="rtl"] .sidebar.sidebar-open { transform: translateX(0); }
+}

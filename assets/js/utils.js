@@ -20,20 +20,32 @@ const parseDateKey = (key) => {
 
 const isValidDateKey = (key) => /^\d{4}-\d{2}-\d{2}$/.test(key) && toDateKey(parseDateKey(key)) === key
 
-const formatDate = (key, options) => parseDateKey(key).toLocaleDateString('en-US', options)
+const formatDate = (key, options) => parseDateKey(key).toLocaleDateString(getLocale(), options)
+
+const formatDateTime = (isoString) => {
+  if (!isoString) return ''
+  const parsed = new Date(isoString)
+  if (Number.isNaN(parsed.getTime())) return ''
+  return parsed.toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' })
+}
 
 const daysBetween = (fromKey, toKey) => Math.round((parseDateKey(toKey) - parseDateKey(fromKey)) / 86400000)
 
+const displayUserName = (user) => (!user?.name || user.name === 'Student') ? t('defaultUserName') : user.name
+
 const initials = (name) => {
-  const result = name.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('')
-  return result || 'S'
+  const result = String(name || '').trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('')
+  return result || t('defaultUserName').charAt(0).toUpperCase()
 }
 
-const firstName = (name) => name.trim().split(/\s+/)[0] || 'Student'
+const firstName = (name) => String(name || '').trim().split(/\s+/)[0] || t('defaultUserName')
 
 const truncate = (text, maxLength) => text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text
 
-const PRIORITY_LABELS = { low: 'Low', medium: 'Medium', high: 'High' }
 const PRIORITY_ORDER = { high: 0, medium: 1, low: 2 }
 
-const priorityLabel = (priority) => PRIORITY_LABELS[priority] || 'Medium'
+const priorityLabel = (priority) => {
+  if (priority === 'high') return t('priorityHigh')
+  if (priority === 'low') return t('priorityLow')
+  return t('priorityMedium')
+}

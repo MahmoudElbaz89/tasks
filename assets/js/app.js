@@ -1,8 +1,9 @@
-// Hash router, rendering and event handling
+// Hash router, rendering, i18n switching, backup & GitHub Gist sync handlers
 
 const appRoot = document.getElementById('app')
 
 let pendingFlashes = []
+let isSyncBusy = false
 const taskFilterState = { search: '', status: 'all' }
 
 const flash = (type, message) => {
@@ -29,19 +30,28 @@ const parseHash = () => {
   return { segments, query: new URLSearchParams(queryString) }
 }
 
-/* ---------- Theme & menu ---------- */
+/* ---------- Theme, Language & Mobile Menu ---------- */
 
 const applyTheme = (theme) => {
   document.documentElement.dataset.theme = theme
-  document.querySelectorAll('[data-theme-label]').forEach((label) => { label.textContent = theme === 'dark' ? 'Dark Mode' : 'Light Mode' })
+  const modeText = theme === 'dark' ? t('darkMode') : t('lightMode')
+  document.querySelectorAll('[data-theme-label]').forEach((label) => { label.textContent = modeText })
   document.querySelectorAll('[data-theme-icon]').forEach((icon) => { icon.textContent = theme === 'dark' ? '☾' : '☼' })
-  document.querySelectorAll('[data-action="toggle-theme"]').forEach((button) => button.setAttribute('aria-label', `Current theme: ${theme} mode. Switch theme`))
+  document.querySelectorAll('[data-action="toggle-theme"]').forEach((button) => {
+    button.setAttribute('aria-label', t('switchThemeAria', { theme: modeText }))
+  })
 }
 
 const handleThemeToggle = () => {
   const nextTheme = isDarkTheme() ? 'light' : 'dark'
   applyTheme(nextTheme)
   try { localStorage.setItem('studyflow-theme', nextTheme) } catch (_) {}
+}
+
+const handleLanguageToggle = () => {
+  const nextLang = getLang() === 'ar' ? 'en' : 'ar'
+  applyLanguage(nextLang)
+  renderRoute()
 }
 
 const openMenu = () => {
@@ -54,7 +64,7 @@ const closeMenu = () => {
   document.getElementById('mobileScrim')?.classList.remove('scrim-visible')
 }
 
-/* ---------- Post-render enhancements (from original app.js) ---------- */
+/* ---------- Post-render enhancements ---------- */
 
 const animateProgressBars = () => {
   document.querySelectorAll('[data-progress]').forEach((bar) => {
@@ -117,35 +127,39 @@ const resolveRoute = (user, segments, query) => {
   const recordId = Number(idSegment) || 0
 
   if (section === 'tasks') {
-    if (idSegment === 'new') return { pageTitle: 'Add task', activePage: 'tasks', content: renderTaskForm(user, null) }
+    if (idSegment === 'new') return { pageTitle: t('addTaskPageTitle'), activePage: 'tasks', content: renderTaskForm(user, null) }
     if (recordId && mode === 'edit') {
       const task = getTask(user.id, recordId)
-      if (!task) return { redirect: '#/tasks', error: 'Task not found.' }
-      return { pageTitle: 'Edit task', activePage: 'tasks', content: renderTaskForm(user, task) }
+      if (!task) return { redirect: '#/tasks', error: t('errTaskNotFound') }
+      return { pageTitle: t('editTaskPageTitle'), activePage: 'tasks', content: renderTaskForm(user, task) }
     }
     const status = query.get('status')
     if (['all', 'pending', 'completed'].includes(status)) taskFilterState.status = status
     const subjectFilterId = Number(query.get('subject_id')) || 0
-    return { pageTitle: 'My tasks', activePage: 'tasks', content: renderTasksPage(user, { subjectFilterId, ...taskFilterState }) }
+    return { pageTitle: t('navTasks'), activePage: 'tasks', content: renderTasksPage(user, { subjectFilterId, ...taskFilterState }) }
   }
 
   if (section === 'subjects') {
-    if (idSegment === 'new') return { pageTitle: 'Add subject', activePage: 'subjects', content: renderSubjectForm(null) }
+    if (idSegment === 'new') return { pageTitle: t('addSubjectPageTitle'), activePage: 'subjects', content: renderSubjectForm(null) }
     if (recordId && mode === 'edit') {
       const subject = getSubject(user.id, recordId)
-      if (!subject) return { redirect: '#/subjects', error: 'Subject not found.' }
-      return { pageTitle: 'Edit subject', activePage: 'subjects', content: renderSubjectForm(subject) }
+      if (!subject) return { redirect: '#/subjects', error: t('errSubjectNotFound') }
+      return { pageTitle: t('editSubjectPageTitle'), activePage: 'subjects', content: renderSubjectForm(subject) }
     }
-    return { pageTitle: 'Subjects', activePage: 'subjects', content: renderSubjectsPage(user) }
+    return { pageTitle: t('navSubjects'), activePage: 'subjects', content: renderSubjectsPage(user) }
   }
 
   if (section === 'calendar') {
     const requestedMonth = query.get('month') || ''
     const monthKey = /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth) ? requestedMonth : todayKey().slice(0, 7)
-    return { pageTitle: 'Calendar', activePage: 'calendar', content: renderCalendar(user, monthKey) }
+    return { pageTitle: t('navCalendar'), activePage: 'calendar', content: renderCalendar(user, monthKey) }
   }
 
-  if (section === 'dashboard') return { pageTitle: 'Dashboard', activePage: 'dashboard', content: renderDashboard(user) }
+  if (section === 'data') {
+    return { pageTitle: t('navData'), activePage: 'data', content: renderDataPage(user, isSyncBusy) }
+  }
+
+  if (section === 'dashboard') return { pageTitle: t('navDashboard'), activePage: 'dashboard', content: renderDashboard(user) }
 
   return { redirect: '#/dashboard' }
 }
@@ -176,18 +190,18 @@ const handleTaskSubmit = (form, user) => {
   const priority = readField(form, 'priority')
   const errors = []
 
-  if (title.length < 2 || title.length > 180) errors.push('Task title must be between 2 and 180 characters.')
-  if (description.length > 2000) errors.push('Description must be 2,000 characters or fewer.')
-  if (!['low', 'medium', 'high'].includes(priority)) errors.push('Choose a valid priority.')
-  if (subjectId && !getSubject(user.id, subjectId)) errors.push('Choose one of your own subjects.')
-  if (dueDate !== '' && !isValidDateKey(dueDate)) errors.push('Choose a valid deadline.')
+  if (title.length < 2 || title.length > 180) errors.push(t('errTaskTitleLen'))
+  if (description.length > 2000) errors.push(t('errTaskDescLen'))
+  if (!['low', 'medium', 'high'].includes(priority)) errors.push(t('errTaskPriority'))
+  if (subjectId && !getSubject(user.id, subjectId)) errors.push(t('errTaskSubject'))
+  if (dueDate !== '' && !isValidDateKey(dueDate)) errors.push(t('errTaskDeadline'))
   if (errors.length > 0) {
     showFormErrors(errors)
     return
   }
 
   saveTask(user.id, taskId, { title, description, subjectId, dueDate: dueDate || null, priority })
-  flash('success', taskId ? 'Task updated.' : 'Study task added.')
+  flash('success', taskId ? t('msgTaskUpdated') : t('msgTaskAdded'))
   navigate('#/tasks')
 }
 
@@ -198,21 +212,56 @@ const handleSubjectSubmit = (form, user) => {
   const color = /^#[0-9a-fA-F]{6}$/.test(readField(form, 'color')) ? readField(form, 'color') : SUBJECT_DEFAULT_COLOR
   const errors = []
 
-  if (name.length < 2 || name.length > 100) errors.push('Subject name must be between 2 and 100 characters.')
-  if (description.length > 500) errors.push('Description must be 500 characters or fewer.')
+  if (name.length < 2 || name.length > 100) errors.push(t('errSubjectNameLen'))
+  if (description.length > 500) errors.push(t('errSubjectDescLen'))
   if (errors.length > 0) {
     showFormErrors(errors)
     return
   }
 
   saveSubject(user.id, subjectId, { name, description, color })
-  flash('success', subjectId ? 'Subject updated.' : 'Subject created.')
+  flash('success', subjectId ? t('msgSubjectUpdated') : t('msgSubjectCreated'))
   navigate('#/subjects')
+}
+
+const readGistFormFields = (form) => ({
+  token: readField(form, 'github_token').trim(),
+  gistId: readField(form, 'gist_id').trim(),
+  autoSync: Boolean(form.elements.namedItem('auto_sync')?.checked)
+})
+
+const handleGistSettingsSubmit = (form) => {
+  const { token, gistId, autoSync } = readGistFormFields(form)
+  if (!token) {
+    showFormErrors([t('errTokenRequired')])
+    return
+  }
+  saveGistConfig({
+    token,
+    gistId,
+    gistUrl: gistId ? `https://gist.github.com/${gistId}` : '',
+    autoSync
+  })
+  flash('success', t('msgGistSaved'))
+  renderRoute()
+}
+
+const handleProfileSubmit = (form) => {
+  const name = readField(form, 'profile_name').trim()
+  if (name.length < 2 || name.length > 80) {
+    showFormErrors([t('errProfileNameLen')])
+    return
+  }
+  updateProfileName(name)
+  flash('success', t('msgProfileSaved'))
+  renderRoute()
 }
 
 const FORM_HANDLERS = {
   task: handleTaskSubmit,
-  subject: handleSubjectSubmit
+  subject: handleSubjectSubmit,
+  gist: handleGistSettingsSubmit,
+  profile: handleProfileSubmit
 }
 
 const handleSubmit = (event) => {
@@ -226,27 +275,124 @@ const handleSubmit = (event) => {
   handler(form, getCurrentUser())
 }
 
+/* ---------- Sync & Backup Actions ---------- */
+
+const translateGistError = (error) => {
+  const code = error?.message || ''
+  if (code === 'TOKEN_REQUIRED') return t('errTokenRequired')
+  if (code === 'NO_BACKUP_FOUND') return t('errGistNoBackupFound')
+  if (code === 'INVALID_BACKUP') return t('errInvalidBackup')
+  return t('errGistApi', { detail: code || 'Network error' })
+}
+
+const captureCurrentGistForm = () => {
+  const form = document.querySelector('form[data-form="gist"]')
+  if (!form) return loadGistConfig()
+  const fields = readGistFormFields(form)
+  if (!fields.token) return fields
+  return saveGistConfig({
+    token: fields.token,
+    gistId: fields.gistId,
+    autoSync: fields.autoSync
+  })
+}
+
+const handleGistPush = async () => {
+  if (isSyncBusy) return
+  const fields = captureCurrentGistForm()
+  if (!fields.token) {
+    showFormErrors([t('errTokenRequired')])
+    return
+  }
+  isSyncBusy = true
+  renderRoute()
+  try {
+    await pushWorkspaceToGist({ token: fields.token, gistId: fields.gistId })
+    flash('success', t('msgGistPushed'))
+  } catch (error) {
+    flash('error', translateGistError(error))
+  } finally {
+    isSyncBusy = false
+    renderRoute()
+  }
+}
+
+const handleGistPull = async () => {
+  if (isSyncBusy) return
+  const fields = captureCurrentGistForm()
+  if (!fields.token) {
+    showFormErrors([t('errTokenRequired')])
+    return
+  }
+  const mode = getPreferredImportMode()
+  isSyncBusy = true
+  renderRoute()
+  try {
+    const result = await pullWorkspaceFromGist({ token: fields.token, gistId: fields.gistId, mode })
+    flash('success', t('msgGistPulled', { subjects: result.subjectsCount, tasks: result.tasksCount }))
+  } catch (error) {
+    flash('error', translateGistError(error))
+  } finally {
+    isSyncBusy = false
+    renderRoute()
+  }
+}
+
+const handleGistDisconnect = () => {
+  clearGistConfig()
+  flash('success', t('msgGistDisconnected'))
+  renderRoute()
+}
+
+const handleExportJson = () => {
+  downloadJsonBackup()
+  flash('success', t('msgExported'))
+  renderRoute()
+}
+
+const handleTriggerImportJson = () => {
+  document.getElementById('backup_file_input')?.click()
+}
+
+const handleBackupFileSelected = async (fileInput) => {
+  const file = fileInput.files?.[0]
+  if (!file) return
+  try {
+    const result = await readJsonBackupFile(file, getPreferredImportMode())
+    if (!result.ok) {
+      flash('error', t('errInvalidBackup'))
+    } else {
+      flash('success', t('msgImported', { subjects: result.subjectsCount, tasks: result.tasksCount }))
+    }
+  } catch (_) {
+    flash('error', t('errInvalidBackup'))
+  } finally {
+    fileInput.value = ''
+    renderRoute()
+  }
+}
+
 /* ---------- Click actions ---------- */
 
 const handleToggleTask = (user, taskId) => {
   const task = toggleTaskStatus(user.id, taskId)
   if (!task) {
-    flash('error', 'Task not found.')
+    flash('error', t('errTaskNotFound'))
   } else {
-    flash('success', task.status === 'completed' ? 'Task marked completed.' : 'Task moved back to pending.')
+    flash('success', task.status === 'completed' ? t('msgTaskCompleted') : t('msgTaskPending'))
   }
   renderRoute()
 }
 
 const handleDeleteTask = (user, taskId) => {
   deleteTask(user.id, taskId)
-  flash('success', 'Task deleted.')
+  flash('success', t('msgTaskDeleted'))
   renderRoute()
 }
 
 const handleDeleteSubject = (user, subjectId) => {
   deleteSubject(user.id, subjectId)
-  flash('success', 'Subject deleted. Related tasks are now unassigned.')
+  flash('success', t('msgSubjectDeleted'))
   renderRoute()
 }
 
@@ -258,9 +404,15 @@ const USER_ACTIONS = {
 
 const UI_ACTIONS = {
   'toggle-theme': handleThemeToggle,
+  'toggle-lang': handleLanguageToggle,
   'open-menu': openMenu,
   'close-menu': closeMenu,
-  'dismiss-toast': (element) => element.closest('.toast')?.remove()
+  'dismiss-toast': (element) => element.closest('.toast')?.remove(),
+  'gist-push': handleGistPush,
+  'gist-pull': handleGistPull,
+  'gist-disconnect': handleGistDisconnect,
+  'export-json': handleExportJson,
+  'trigger-import-json': handleTriggerImportJson
 }
 
 const handleClick = (event) => {
@@ -271,6 +423,11 @@ const handleClick = (event) => {
   if (!element) return
   const action = element.dataset.action
 
+  if (element.dataset.confirm && !window.confirm(element.dataset.confirm)) {
+    event.preventDefault()
+    return
+  }
+
   if (UI_ACTIONS[action]) {
     UI_ACTIONS[action](element)
     return
@@ -278,10 +435,6 @@ const handleClick = (event) => {
 
   const userAction = USER_ACTIONS[action]
   if (!userAction) return
-  if (element.dataset.confirm && !window.confirm(element.dataset.confirm)) {
-    event.preventDefault()
-    return
-  }
   userAction(getCurrentUser(), Number(element.dataset.id))
 }
 
@@ -299,6 +452,12 @@ const handleInput = (event) => {
     taskFilterState.status = field.value
     filterTaskRows()
   }
+  if (field.matches('[data-import-mode]')) {
+    setPreferredImportMode(field.value)
+  }
+  if (field.matches('[data-backup-file]') && event.type === 'change') {
+    handleBackupFileSelected(field)
+  }
 }
 
 const handleKeyDown = (event) => {
@@ -307,11 +466,15 @@ const handleKeyDown = (event) => {
 
 // Keep multiple open tabs in sync
 const handleStorage = (event) => {
-  if (event.key === DB_KEY) {
+  if (event.key === DB_KEY || event.key === GIST_CONFIG_KEY) {
     reloadDb()
     renderRoute()
   }
   if (event.key === 'studyflow-theme') applyTheme(event.newValue === 'dark' ? 'dark' : 'light')
+  if (event.key === LANG_KEY) {
+    applyLanguage(event.newValue === 'ar' ? 'ar' : 'en')
+    renderRoute()
+  }
 }
 
 document.addEventListener('submit', handleSubmit)
