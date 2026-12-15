@@ -1,10 +1,19 @@
-// Hash router, rendering, i18n switching, backup & GitHub Gist sync handlers
+// Hash router, rendering, i18n, TickTick interactions (Quick-Add, Kanban, Matrix, Pomodoro, Habits) & GitHub Sync
 
 const appRoot = document.getElementById('app')
+const VIEW_MODE_KEY = 'studyflow-tasks-view'
 
 let pendingFlashes = []
 let isSyncBusy = false
-const taskFilterState = { search: '', status: 'all' }
+let draggedKanbanTaskId = 0
+
+const taskFilterState = {
+  search: '',
+  status: 'all',
+  smartList: 'all',
+  tag: '',
+  viewMode: localStorage.getItem(VIEW_MODE_KEY) === 'kanban' ? 'kanban' : 'list'
+}
 
 const flash = (type, message) => {
   pendingFlashes.push({ type, message })
@@ -14,6 +23,19 @@ const consumeFlashes = () => {
   const items = pendingFlashes
   pendingFlashes = []
   return items
+}
+
+const showLiveToast = (type, message) => {
+  const mainArea = document.querySelector('.main-area')
+  const topbar = document.querySelector('.topbar')
+  if (!mainArea || !topbar) {
+    flash(type, message)
+    return
+  }
+  const wrapper = document.createElement('div')
+  wrapper.innerHTML = renderToast({ type, message }, true)
+  const toastEl = wrapper.firstElementChild
+  if (toastEl) topbar.insertAdjacentElement('afterend', toastEl)
 }
 
 const navigate = (hash) => {
@@ -108,18 +130,21 @@ const markRequiredFields = (form) => {
 
 /* ---------- Rendering ---------- */
 
-const renderPage = ({ html, title }) => {
+const renderPage = ({ html, title, preserveScroll = false }) => {
+  const prevScroll = window.scrollY
   document.title = `${title} · StudyFlow`
   appRoot.innerHTML = html
-  window.scrollTo(0, 0)
+  window.scrollTo(0, preserveScroll ? prevScroll : 0)
   staggerReveals()
   animateProgressBars()
   filterTaskRows()
+  updatePomoDomElements()
 }
 
-const renderAppPage = (user, { pageTitle, activePage, content }) => renderPage({
+const renderAppPage = (user, { pageTitle, activePage, content }, preserveScroll = false) => renderPage({
   title: pageTitle,
-  html: renderShell({ user, pageTitle, activePage, flashes: consumeFlashes(), content })
+  html: renderShell({ user, pageTitle, activePage, flashes: consumeFlashes(), content }),
+  preserveScroll
 })
 
 const resolveRoute = (user, segments, query) => {
@@ -134,9 +159,27 @@ const resolveRoute = (user, segments, query) => {
       return { pageTitle: t('editTaskPageTitle'), activePage: 'tasks', content: renderTaskForm(user, task) }
     }
     const status = query.get('status')
-    if (['all', 'pending', 'completed'].includes(status)) taskFilterState.status = status
+    if (['all', 'pending', 'in_progress', 'completed'].includes(status)) taskFilterState.status = status
     const subjectFilterId = Number(query.get('subject_id')) || 0
     return { pageTitle: t('navTasks'), activePage: 'tasks', content: renderTasksPage(user, { subjectFilterId, ...taskFilterState }) }
+  }
+
+  if (section === 'matrix') {
+    return { pageTitle: t('navMatrix'), activePage: 'matrix', content: renderMatrixPage(user) }
+  }
+
+  if (section === 'pomodoro') {
+    return { pageTitle: t('navPomodoro'), activePage: 'pomodoro', content: renderPomodoroPage(user) }
+  }
+
+  if (section === 'habits') {
+    if (idSegment === 'new') return { pageTitle: t('addHabitBtn'), activePage: 'habits', content: renderHabitForm(null) }
+    if (recordId && mode === 'edit') {
+      const habit = getHabit(user.id, recordId)
+      if (!habit) return { redirect: '#/habits', error: t('errHabitNotFound') }
+      return { pageTitle: t('editHabitHeading'), activePage: 'habits', content: renderHabitForm(habit) }
+    }
+    return { pageTitle: t('navHabits'), activePage: 'habits', content: renderHabitsPage(user) }
   }
 
   if (section === 'subjects') {
@@ -164,7 +207,7 @@ const resolveRoute = (user, segments, query) => {
   return { redirect: '#/dashboard' }
 }
 
-const renderRoute = () => {
+const renderRoute = (preserveScroll = false) => {
   const { segments, query } = parseHash()
   const user = getCurrentUser()
   const result = resolveRoute(user, segments, query)
@@ -173,13 +216,51 @@ const renderRoute = () => {
     navigate(result.redirect)
     return
   }
-  renderAppPage(user, result)
+  renderAppPage(user, result, Boolean(preserveScroll === true))
 }
 
 /* ---------- Form submissions ---------- */
 
-// namedItem avoids clashes with built-in form properties such as form.name / form.title
 const readField = (form, fieldName) => form.elements.namedItem(fieldName)?.value ?? ''
+
+const handleQuickTaskSubmit = (form, user) => {
+  const raw = readField(form, 'quick_task_input').trim()
+  const parsed = parseQuickTaskInput(raw, taskFilterState.smartList)
+  if (parsed.title.length < 2 || parsed.title.length > 180) {
+    flash('error', t('errTaskTitleLen'))
+    renderRoute(true)
+    return
+  }
+  const { query } = parseHash()
+  const activeSubjectId = Number(query.get('subject_id')) || null
+  const inheritedTags = taskFilterState.tag && !parsed.tags.some((item) => item.toLowerCase() === taskFilterState.tag.toLowerCase())
+    ? [...parsed.tags, taskFilterState.tag]
+    : parsed.tags
+
+  saveTask(user.id, 0, {
+    title: parsed.title,
+    description: '',
+    subjectId: activeSubjectId && getSubject(user.id, activeSubjectId) ? activeSubjectId : null,
+    dueDate: parsed.dueDate,
+    dueTime: parsed.dueTime,
+    priority: parsed.priority,
+    repeat: parsed.repeat,
+    tags: inheritedTags,
+    status: 'pending',
+    pinned: false,
+    subtasks: []
+  })
+  flash('success', t('msgTaskAdded'))
+  renderRoute(true)
+}
+
+const collectSubtasksFromForm = (form) => [...form.querySelectorAll('[data-subtask-edit-row]')]
+  .map((row, index) => ({
+    id: index + 1,
+    title: String(row.querySelector('[data-subtask-title]')?.value || '').trim(),
+    done: Boolean(row.querySelector('[data-subtask-done]')?.checked)
+  }))
+  .filter((item) => item.title.length > 0)
 
 const handleTaskSubmit = (form, user) => {
   const taskId = Number(form.dataset.id) || 0
@@ -187,7 +268,13 @@ const handleTaskSubmit = (form, user) => {
   const description = readField(form, 'description').trim()
   const subjectId = Number(readField(form, 'subject_id')) || null
   const dueDate = readField(form, 'due_date')
+  const dueTime = readField(form, 'due_time')
   const priority = readField(form, 'priority')
+  const status = readField(form, 'status') || 'pending'
+  const repeat = readField(form, 'repeat') || 'none'
+  const tags = normalizeTagList(readField(form, 'tags'))
+  const pinned = Boolean(form.elements.namedItem('pinned')?.checked)
+  const subtasks = collectSubtasksFromForm(form)
   const errors = []
 
   if (title.length < 2 || title.length > 180) errors.push(t('errTaskTitleLen'))
@@ -200,7 +287,20 @@ const handleTaskSubmit = (form, user) => {
     return
   }
 
-  saveTask(user.id, taskId, { title, description, subjectId, dueDate: dueDate || null, priority })
+  const effectiveDueDate = dueDate || (dueTime ? todayKey() : null)
+  saveTask(user.id, taskId, {
+    title,
+    description,
+    subjectId,
+    dueDate: effectiveDueDate,
+    dueTime: dueTime || null,
+    priority,
+    status,
+    repeat,
+    tags,
+    pinned,
+    subtasks
+  })
   flash('success', taskId ? t('msgTaskUpdated') : t('msgTaskAdded'))
   navigate('#/tasks')
 }
@@ -224,6 +324,35 @@ const handleSubjectSubmit = (form, user) => {
   navigate('#/subjects')
 }
 
+const handleHabitSubmit = (form, user) => {
+  const habitId = Number(form.dataset.id) || 0
+  const name = readField(form, 'habit_name').trim()
+  const icon = readField(form, 'habit_icon').trim() || '🔥'
+  const targetPerWeek = Number(readField(form, 'habit_target')) || 7
+  const color = readField(form, 'habit_color') || SUBJECT_DEFAULT_COLOR
+
+  if (name.length < 2 || name.length > 80) {
+    showFormErrors([t('errHabitNameLen')])
+    return
+  }
+
+  saveHabit(user.id, habitId, { name, icon, color, targetPerWeek })
+  flash('success', habitId ? t('msgHabitUpdated') : t('msgHabitCreated'))
+  navigate('#/habits')
+}
+
+const handlePomoSettingsSubmit = (form) => {
+  savePomoSettings({
+    focusMin: Number(readField(form, 'focus_min')),
+    shortBreakMin: Number(readField(form, 'short_min')),
+    longBreakMin: Number(readField(form, 'long_min')),
+    dailyGoalMin: Number(readField(form, 'daily_goal_min'))
+  })
+  syncPomoToSettings()
+  flash('success', t('msgPomoSaved'))
+  renderRoute(true)
+}
+
 const readGistFormFields = (form) => ({
   token: readField(form, 'github_token').trim(),
   gistId: readField(form, 'gist_id').trim(),
@@ -243,7 +372,7 @@ const handleGistSettingsSubmit = (form) => {
     autoSync
   })
   flash('success', t('msgGistSaved'))
-  renderRoute()
+  renderRoute(true)
 }
 
 const handleProfileSubmit = (form) => {
@@ -254,12 +383,15 @@ const handleProfileSubmit = (form) => {
   }
   updateProfileName(name)
   flash('success', t('msgProfileSaved'))
-  renderRoute()
+  renderRoute(true)
 }
 
 const FORM_HANDLERS = {
+  'quick-task': handleQuickTaskSubmit,
   task: handleTaskSubmit,
   subject: handleSubjectSubmit,
+  habit: handleHabitSubmit,
+  'pomo-settings': handlePomoSettingsSubmit,
   gist: handleGistSettingsSubmit,
   profile: handleProfileSubmit
 }
@@ -305,7 +437,7 @@ const handleGistPush = async () => {
     return
   }
   isSyncBusy = true
-  renderRoute()
+  renderRoute(true)
   try {
     await pushWorkspaceToGist({ token: fields.token, gistId: fields.gistId })
     flash('success', t('msgGistPushed'))
@@ -313,7 +445,7 @@ const handleGistPush = async () => {
     flash('error', translateGistError(error))
   } finally {
     isSyncBusy = false
-    renderRoute()
+    renderRoute(true)
   }
 }
 
@@ -326,7 +458,7 @@ const handleGistPull = async () => {
   }
   const mode = getPreferredImportMode()
   isSyncBusy = true
-  renderRoute()
+  renderRoute(true)
   try {
     const result = await pullWorkspaceFromGist({ token: fields.token, gistId: fields.gistId, mode })
     flash('success', t('msgGistPulled', { subjects: result.subjectsCount, tasks: result.tasksCount }))
@@ -334,20 +466,20 @@ const handleGistPull = async () => {
     flash('error', translateGistError(error))
   } finally {
     isSyncBusy = false
-    renderRoute()
+    renderRoute(true)
   }
 }
 
 const handleGistDisconnect = () => {
   clearGistConfig()
   flash('success', t('msgGistDisconnected'))
-  renderRoute()
+  renderRoute(true)
 }
 
 const handleExportJson = () => {
   downloadJsonBackup()
   flash('success', t('msgExported'))
-  renderRoute()
+  renderRoute(true)
 }
 
 const handleTriggerImportJson = () => {
@@ -368,38 +500,184 @@ const handleBackupFileSelected = async (fileInput) => {
     flash('error', t('errInvalidBackup'))
   } finally {
     fileInput.value = ''
-    renderRoute()
+    renderRoute(true)
   }
 }
 
-/* ---------- Click actions ---------- */
+/* ---------- Task, Subtask, Kanban, Pomodoro & Habit Actions ---------- */
 
 const handleToggleTask = (user, taskId) => {
-  const task = toggleTaskStatus(user.id, taskId)
-  if (!task) {
+  const outcome = toggleTaskStatus(user.id, taskId)
+  if (!outcome) {
     flash('error', t('errTaskNotFound'))
+  } else if (outcome.spawned) {
+    flash('success', t('msgRecurringSpawned', { date: outcome.spawned.dueDate }))
   } else {
-    flash('success', task.status === 'completed' ? t('msgTaskCompleted') : t('msgTaskPending'))
+    flash('success', outcome.task.status === 'completed' ? t('msgTaskCompleted') : t('msgTaskPending'))
   }
-  renderRoute()
+  renderRoute(true)
+}
+
+const handlePinTask = (user, taskId) => {
+  const task = toggleTaskPin(user.id, taskId)
+  if (!task) return
+  flash('success', task.pinned ? t('msgTaskPinned') : t('msgTaskUnpinned'))
+  renderRoute(true)
+}
+
+const handleFocusOnTask = (user, taskId) => {
+  const task = getTask(user.id, taskId)
+  if (!task) return
+  selectPomodoroTask(task.id)
+  if (pomoState.mode !== 'focus' && pomoState.mode !== 'stopwatch') {
+    switchPomodoroMode('focus')
+  }
+  navigate('#/pomodoro')
+}
+
+const handleSetTaskStage = (element) => {
+  const user = getCurrentUser()
+  const taskId = Number(element.dataset.id)
+  const stage = element.dataset.stage
+  const outcome = setTaskStatus(user.id, taskId, stage)
+  if (!outcome) return
+  if (outcome.spawned) {
+    flash('success', t('msgRecurringSpawned', { date: outcome.spawned.dueDate }))
+  } else {
+    flash('success', t('msgTaskStageUpdated'))
+  }
+  renderRoute(true)
+}
+
+const handleToggleSubtask = (element) => {
+  const user = getCurrentUser()
+  const taskId = Number(element.dataset.taskId)
+  const subId = Number(element.dataset.subId)
+  toggleSubtaskStatus(user.id, taskId, subId)
+  renderRoute(true)
+}
+
+const handleAddSubtaskRow = () => {
+  const builder = document.getElementById('subtaskBuilder')
+  if (!builder) return
+  const nextIndex = builder.querySelectorAll('[data-subtask-edit-row]').length
+  const wrapper = document.createElement('div')
+  wrapper.innerHTML = renderSubtaskEditRow({ title: '', done: false }, nextIndex)
+  const newRow = wrapper.firstElementChild
+  if (newRow) {
+    builder.appendChild(newRow)
+    newRow.querySelector('[data-subtask-title]')?.focus()
+  }
+}
+
+const handleRemoveSubtaskRow = (element) => {
+  const builder = document.getElementById('subtaskBuilder')
+  const row = element.closest('[data-subtask-edit-row]')
+  if (!builder || !row) return
+  if (builder.querySelectorAll('[data-subtask-edit-row]').length <= 1) {
+    const input = row.querySelector('[data-subtask-title]')
+    const check = row.querySelector('[data-subtask-done]')
+    if (input) input.value = ''
+    if (check) check.checked = false
+    return
+  }
+  row.remove()
+}
+
+const handleSelectSmartList = (element) => {
+  taskFilterState.smartList = element.dataset.smart || 'all'
+  renderRoute(true)
+}
+
+const handleSelectTag = (element) => {
+  const clickedTag = element.dataset.tag || ''
+  taskFilterState.tag = taskFilterState.tag.toLowerCase() === clickedTag.toLowerCase() ? '' : clickedTag
+  if (!location.hash.startsWith('#/tasks')) navigate('#/tasks')
+  else renderRoute(true)
+}
+
+const handleSetViewMode = (element) => {
+  const mode = element.dataset.view === 'kanban' ? 'kanban' : 'list'
+  taskFilterState.viewMode = mode
+  try { localStorage.setItem(VIEW_MODE_KEY, mode) } catch (_) {}
+  renderRoute(true)
+}
+
+const handleEnableNotifications = async () => {
+  const result = await requestBrowserNotifications()
+  if (result === 'granted') flash('success', t('msgNotificationsGranted'))
+  else if (result === 'denied') flash('error', t('errNotificationsDenied'))
+  renderRoute(true)
 }
 
 const handleDeleteTask = (user, taskId) => {
   deleteTask(user.id, taskId)
   flash('success', t('msgTaskDeleted'))
-  renderRoute()
+  renderRoute(true)
 }
 
 const handleDeleteSubject = (user, subjectId) => {
   deleteSubject(user.id, subjectId)
   flash('success', t('msgSubjectDeleted'))
-  renderRoute()
+  renderRoute(true)
 }
+
+const handleToggleHabitDay = (element) => {
+  const user = getCurrentUser()
+  toggleHabitCheckin(user.id, Number(element.dataset.id), element.dataset.date)
+  renderRoute(true)
+}
+
+const handleDeleteHabit = (user, habitId) => {
+  deleteHabit(user.id, habitId)
+  flash('success', t('msgHabitDeleted'))
+  renderRoute(true)
+}
+
+/* ---------- Pomodoro UI Handlers ---------- */
+
+const handlePomoMode = (element) => {
+  switchPomodoroMode(element.dataset.mode)
+  renderRoute(true)
+}
+
+const handlePomoToggle = () => {
+  togglePomodoroRunning()
+  renderRoute(true)
+}
+
+const handlePomoReset = () => {
+  resetPomodoro()
+  renderRoute(true)
+}
+
+const handlePomoFinish = () => {
+  finishPomodoroSession(false)
+}
+
+const handlePomoSound = (element) => {
+  setAmbientSound(element.dataset.sound)
+  renderRoute(true)
+}
+
+onPomoComplete(({ prevMode, savedSession }) => {
+  if (savedSession) {
+    flash('success', t('msgFocusFinished', { minutes: savedSession.durationMinutes }))
+  } else if (prevMode === 'short' || prevMode === 'long') {
+    flash('success', t('msgBreakFinished'))
+  }
+  renderRoute(true)
+})
+
+/* ---------- Action Dispatch Tables ---------- */
 
 const USER_ACTIONS = {
   'toggle-task': handleToggleTask,
+  'pin-task': handlePinTask,
+  'focus-task': handleFocusOnTask,
   'delete-task': handleDeleteTask,
-  'delete-subject': handleDeleteSubject
+  'delete-subject': handleDeleteSubject,
+  'delete-habit': handleDeleteHabit
 }
 
 const UI_ACTIONS = {
@@ -412,7 +690,21 @@ const UI_ACTIONS = {
   'gist-pull': handleGistPull,
   'gist-disconnect': handleGistDisconnect,
   'export-json': handleExportJson,
-  'trigger-import-json': handleTriggerImportJson
+  'trigger-import-json': handleTriggerImportJson,
+  'set-task-stage': handleSetTaskStage,
+  'toggle-subtask': handleToggleSubtask,
+  'add-subtask-row': handleAddSubtaskRow,
+  'remove-subtask-row': handleRemoveSubtaskRow,
+  'select-smart-list': handleSelectSmartList,
+  'select-tag': handleSelectTag,
+  'set-view-mode': handleSetViewMode,
+  'enable-notifications': handleEnableNotifications,
+  'toggle-habit-day': handleToggleHabitDay,
+  'pomo-mode': handlePomoMode,
+  'pomo-toggle': handlePomoToggle,
+  'pomo-reset': handlePomoReset,
+  'pomo-finish': handlePomoFinish,
+  'pomo-sound': handlePomoSound
 }
 
 const handleClick = (event) => {
@@ -438,7 +730,7 @@ const handleClick = (event) => {
   userAction(getCurrentUser(), Number(element.dataset.id))
 }
 
-/* ---------- Inputs ---------- */
+/* ---------- Inputs & Kanban Drag-and-Drop ---------- */
 
 const handleInput = (event) => {
   const field = event.target
@@ -452,6 +744,17 @@ const handleInput = (event) => {
     taskFilterState.status = field.value
     filterTaskRows()
   }
+  if (field.matches('[data-task-tag-filter]') && event.type === 'change') {
+    taskFilterState.tag = field.value
+    renderRoute(true)
+  }
+  if (field.matches('[data-matrix-move]') && event.type === 'change') {
+    moveTaskToQuadrant(getCurrentUser().id, Number(field.dataset.id), field.value)
+    renderRoute(true)
+  }
+  if (field.matches('[data-pomo-task]') && event.type === 'change') {
+    selectPomodoroTask(field.value)
+  }
   if (field.matches('[data-import-mode]')) {
     setPreferredImportMode(field.value)
   }
@@ -462,18 +765,57 @@ const handleInput = (event) => {
 
 const handleKeyDown = (event) => {
   if (event.key === 'Escape') closeMenu()
+  if (event.key === 'Enter' && event.target.matches('[data-subtask-title]')) {
+    event.preventDefault()
+    handleAddSubtaskRow()
+  }
+}
+
+const handleDragStart = (event) => {
+  const card = event.target.closest('[data-kanban-task]')
+  if (!card) return
+  draggedKanbanTaskId = Number(card.dataset.kanbanTask) || 0
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+}
+
+const handleDragOver = (event) => {
+  const col = event.target.closest('[data-kanban-col]')
+  if (!col || !draggedKanbanTaskId) return
+  event.preventDefault()
+  document.querySelectorAll('.kanban-col.drag-over').forEach((el) => el.classList.remove('drag-over'))
+  col.classList.add('drag-over')
+}
+
+const handleDragLeave = (event) => {
+  const col = event.target.closest('[data-kanban-col]')
+  if (col && !col.contains(event.relatedTarget)) col.classList.remove('drag-over')
+}
+
+const handleDrop = (event) => {
+  const col = event.target.closest('[data-kanban-col]')
+  document.querySelectorAll('.kanban-col.drag-over').forEach((el) => el.classList.remove('drag-over'))
+  if (!col || !draggedKanbanTaskId) return
+  event.preventDefault()
+  const nextStage = col.dataset.kanbanCol
+  const taskId = draggedKanbanTaskId
+  draggedKanbanTaskId = 0
+  const outcome = setTaskStatus(getCurrentUser().id, taskId, nextStage)
+  if (outcome?.spawned) {
+    flash('success', t('msgRecurringSpawned', { date: outcome.spawned.dueDate }))
+  }
+  renderRoute(true)
 }
 
 // Keep multiple open tabs in sync
 const handleStorage = (event) => {
   if (event.key === DB_KEY || event.key === GIST_CONFIG_KEY) {
     reloadDb()
-    renderRoute()
+    renderRoute(true)
   }
   if (event.key === 'studyflow-theme') applyTheme(event.newValue === 'dark' ? 'dark' : 'light')
   if (event.key === LANG_KEY) {
     applyLanguage(event.newValue === 'ar' ? 'ar' : 'en')
-    renderRoute()
+    renderRoute(true)
   }
 }
 
@@ -482,7 +824,15 @@ document.addEventListener('click', handleClick)
 document.addEventListener('input', handleInput)
 document.addEventListener('change', handleInput)
 document.addEventListener('keydown', handleKeyDown)
-window.addEventListener('hashchange', renderRoute)
+document.addEventListener('dragstart', handleDragStart)
+document.addEventListener('dragover', handleDragOver)
+document.addEventListener('dragleave', handleDragLeave)
+document.addEventListener('drop', handleDrop)
+window.addEventListener('hashchange', () => renderRoute(false))
 window.addEventListener('storage', handleStorage)
+
+startReminderWatcher((dueTask) => {
+  showLiveToast('success', t('msgReminderDue', { title: dueTask.title, time: dueTask.dueTime || '' }))
+})
 
 renderRoute()

@@ -1,13 +1,25 @@
-// localStorage "database" with export/import, merge/replace, and change hooks
+// localStorage "database" supporting Tasks (subtasks, tags, repeat, pin, reminders),
+// Subjects, Habits (streaks), Focus Sessions (Pomodoro), and full JSON/Gist backup & merge.
 
 const DB_KEY = 'studyflow-db'
 const DEFAULT_SUBJECT_COLOR = '#6259d9'
+const VALID_STATUSES = ['pending', 'in_progress', 'completed']
+const VALID_PRIORITIES = ['low', 'medium', 'high']
+const VALID_REPEATS = ['none', 'daily', 'weekly', 'monthly']
 
 const DEFAULT_PROFILE = { id: 1, name: 'Student', email: 'Saved on this device' }
+const DEFAULT_POMO_SETTINGS = { focusMin: 25, shortBreakMin: 5, longBreakMin: 15, dailyGoalMin: 120 }
 
-const createEmptyDb = () => ({ profile: { ...DEFAULT_PROFILE }, subjects: [], tasks: [], nextId: 1 })
+const createEmptyDb = () => ({
+  profile: { ...DEFAULT_PROFILE },
+  subjects: [],
+  tasks: [],
+  habits: [],
+  focusSessions: [],
+  pomoSettings: { ...DEFAULT_POMO_SETTINGS },
+  nextId: 1
+})
 
-// Older saves had a users list (sign-in version): reuse the first user as the local profile
 const resolveProfile = (saved) => {
   if (saved.profile && typeof saved.profile.name === 'string') {
     return {
@@ -21,13 +33,58 @@ const resolveProfile = (saved) => {
   return { id: Number(legacyUser.id) || 1, name: String(legacyUser.name || DEFAULT_PROFILE.name), email: DEFAULT_PROFILE.email }
 }
 
+const sanitizePomoSettings = (raw) => {
+  const clamp = (val, min, max, fallback) => {
+    const num = Number(val)
+    if (!Number.isFinite(num)) return fallback
+    return Math.max(min, Math.min(max, Math.round(num)))
+  }
+  return {
+    focusMin: clamp(raw?.focusMin, 1, 180, DEFAULT_POMO_SETTINGS.focusMin),
+    shortBreakMin: clamp(raw?.shortBreakMin, 1, 60, DEFAULT_POMO_SETTINGS.shortBreakMin),
+    longBreakMin: clamp(raw?.longBreakMin, 1, 90, DEFAULT_POMO_SETTINGS.longBreakMin),
+    dailyGoalMin: clamp(raw?.dailyGoalMin, 10, 720, DEFAULT_POMO_SETTINGS.dailyGoalMin)
+  }
+}
+
+const ensureTaskDefaults = (task) => ({
+  ...task,
+  dueDate: task.dueDate || null,
+  dueTime: task.dueTime && isValidTimeKey(task.dueTime) ? task.dueTime : null,
+  priority: VALID_PRIORITIES.includes(task.priority) ? task.priority : 'medium',
+  status: VALID_STATUSES.includes(task.status) ? task.status : 'pending',
+  pinned: Boolean(task.pinned),
+  tags: normalizeTagList(task.tags),
+  repeat: VALID_REPEATS.includes(task.repeat) ? task.repeat : 'none',
+  subtasks: Array.isArray(task.subtasks)
+    ? task.subtasks
+      .filter((sub) => sub && String(sub.title || '').trim())
+      .map((sub, idx) => ({
+        id: Number(sub.id) || (idx + 1),
+        title: String(sub.title).trim().slice(0, 140),
+        done: Boolean(sub.done)
+      }))
+    : [],
+  focusMinutes: Math.max(0, Number(task.focusMinutes) || 0),
+  remindedAt: task.remindedAt || null
+})
+
 const loadDb = () => {
   try {
     const raw = localStorage.getItem(DB_KEY)
     if (!raw) return createEmptyDb()
     const saved = JSON.parse(raw)
     const { users, ...rest } = saved
-    return { ...createEmptyDb(), ...rest, profile: resolveProfile(saved) }
+    const base = {
+      ...createEmptyDb(),
+      ...rest,
+      profile: resolveProfile(saved),
+      pomoSettings: sanitizePomoSettings(saved.pomoSettings)
+    }
+    base.tasks = Array.isArray(base.tasks) ? base.tasks.map(ensureTaskDefaults) : []
+    base.habits = Array.isArray(base.habits) ? base.habits : []
+    base.focusSessions = Array.isArray(base.focusSessions) ? base.focusSessions : []
+    return base
   } catch (_) {
     return createEmptyDb()
   }
@@ -92,42 +149,177 @@ const deleteSubject = (userId, subjectId) => {
   saveDb()
 }
 
-/* ---------- Tasks ---------- */
+const getSubjectName = (userId, subjectId) => getSubject(userId, subjectId)?.name || ''
+
+/* ---------- Tasks (with Subtasks, Tags, Pin, Repeat, Kanban Status, Reminders) ---------- */
 
 const getTasks = (userId) => database.tasks.filter((task) => task.userId === userId)
 
 const getTask = (userId, taskId) => database.tasks.find((task) => task.userId === userId && task.id === taskId) || null
 
-const saveTask = (userId, taskId, { title, description, subjectId, dueDate, priority }) => {
+const getAllTags = (userId) => {
+  const seen = new Map()
+  getTasks(userId).forEach((task) => {
+    (task.tags || []).forEach((tag) => {
+      const key = tag.toLowerCase()
+      if (!seen.has(key)) seen.set(key, tag)
+    })
+  })
+  return [...seen.values()].sort((a, b) => a.localeCompare(b))
+}
+
+const computeNextRepeatDate = (baseDateKey, repeat) => {
+  const anchor = baseDateKey && isValidDateKey(baseDateKey) ? baseDateKey : todayKey()
+  if (repeat === 'daily') return addDaysToKey(anchor, 1)
+  if (repeat === 'weekly') return addDaysToKey(anchor, 7)
+  if (repeat === 'monthly') return addMonthsToKey(anchor, 1)
+  return anchor
+}
+
+const spawnNextRecurringTask = (task) => {
+  if (!task.repeat || task.repeat === 'none') return null
+  const nextDueDate = computeNextRepeatDate(task.dueDate, task.repeat)
+  const stamp = nowIso()
+  const nextTask = ensureTaskDefaults({
+    id: takeNextId(),
+    userId: task.userId,
+    subjectId: task.subjectId,
+    title: task.title,
+    description: task.description,
+    dueDate: nextDueDate,
+    dueTime: task.dueTime,
+    priority: task.priority,
+    status: 'pending',
+    pinned: task.pinned,
+    tags: [...(task.tags || [])],
+    repeat: task.repeat,
+    subtasks: (task.subtasks || []).map((sub, idx) => ({ id: idx + 1, title: sub.title, done: false })),
+    focusMinutes: 0,
+    remindedAt: null,
+    completedAt: null,
+    createdAt: stamp,
+    updatedAt: stamp
+  })
+  database.tasks.push(nextTask)
+  return nextTask
+}
+
+const saveTask = (userId, taskId, fields) => {
   const existing = taskId ? getTask(userId, taskId) : null
+  const cleanStatus = VALID_STATUSES.includes(fields.status) ? fields.status : (existing?.status || 'pending')
+  const cleanSubtasks = Array.isArray(fields.subtasks)
+    ? fields.subtasks
+      .filter((sub) => sub && String(sub.title || '').trim())
+      .map((sub, idx) => ({
+        id: Number(sub.id) || (idx + 1),
+        title: String(sub.title).trim().slice(0, 140),
+        done: Boolean(sub.done)
+      }))
+    : (existing?.subtasks || [])
+
+  const cleanDueTime = fields.dueTime && isValidTimeKey(fields.dueTime) ? fields.dueTime : null
+  const cleanDueDate = fields.dueDate && isValidDateKey(fields.dueDate) ? fields.dueDate : null
+  const cleanRepeat = VALID_REPEATS.includes(fields.repeat) ? fields.repeat : (existing?.repeat || 'none')
+  const cleanTags = fields.tags !== undefined ? normalizeTagList(fields.tags) : (existing?.tags || [])
+  const cleanPinned = fields.pinned !== undefined ? Boolean(fields.pinned) : Boolean(existing?.pinned)
+
   if (existing) {
-    Object.assign(existing, { title, description, subjectId, dueDate, priority, updatedAt: nowIso() })
-  } else {
-    database.tasks.push({
-      id: takeNextId(),
-      userId,
-      subjectId,
-      title,
-      description,
-      dueDate,
-      priority,
-      status: 'pending',
-      completedAt: null,
-      createdAt: nowIso(),
+    const wasCompleted = existing.status === 'completed'
+    const reminderReset = existing.dueDate !== cleanDueDate || existing.dueTime !== cleanDueTime
+    Object.assign(existing, {
+      title: fields.title,
+      description: fields.description ?? existing.description,
+      subjectId: fields.subjectId ?? null,
+      dueDate: cleanDueDate,
+      dueTime: cleanDueTime,
+      priority: VALID_PRIORITIES.includes(fields.priority) ? fields.priority : existing.priority,
+      status: cleanStatus,
+      pinned: cleanPinned,
+      tags: cleanTags,
+      repeat: cleanRepeat,
+      subtasks: cleanSubtasks,
+      remindedAt: reminderReset ? null : existing.remindedAt,
+      completedAt: cleanStatus === 'completed' ? (existing.completedAt || nowIso()) : null,
       updatedAt: nowIso()
     })
+    if (!wasCompleted && cleanStatus === 'completed') spawnNextRecurringTask(existing)
+    saveDb()
+    return existing
+  }
+
+  const stamp = nowIso()
+  const created = ensureTaskDefaults({
+    id: takeNextId(),
+    userId,
+    subjectId: fields.subjectId ?? null,
+    title: fields.title,
+    description: fields.description || '',
+    dueDate: cleanDueDate,
+    dueTime: cleanDueTime,
+    priority: VALID_PRIORITIES.includes(fields.priority) ? fields.priority : 'medium',
+    status: cleanStatus,
+    pinned: cleanPinned,
+    tags: cleanTags,
+    repeat: cleanRepeat,
+    subtasks: cleanSubtasks,
+    focusMinutes: 0,
+    remindedAt: null,
+    completedAt: cleanStatus === 'completed' ? stamp : null,
+    createdAt: stamp,
+    updatedAt: stamp
+  })
+  database.tasks.push(created)
+  saveDb()
+  return created
+}
+
+const setTaskStatus = (userId, taskId, nextStatus) => {
+  const task = getTask(userId, taskId)
+  if (!task || !VALID_STATUSES.includes(nextStatus)) return null
+  const wasCompleted = task.status === 'completed'
+  task.status = nextStatus
+  task.completedAt = nextStatus === 'completed' ? nowIso() : null
+  task.updatedAt = nowIso()
+  let spawned = null
+  if (!wasCompleted && nextStatus === 'completed') {
+    spawned = spawnNextRecurringTask(task)
   }
   saveDb()
+  return { task, spawned }
 }
 
 const toggleTaskStatus = (userId, taskId) => {
   const task = getTask(userId, taskId)
   if (!task) return null
-  task.status = task.status === 'completed' ? 'pending' : 'completed'
-  task.completedAt = task.status === 'completed' ? nowIso() : null
+  const nextStatus = task.status === 'completed' ? 'pending' : 'completed'
+  return setTaskStatus(userId, taskId, nextStatus)
+}
+
+const toggleTaskPin = (userId, taskId) => {
+  const task = getTask(userId, taskId)
+  if (!task) return null
+  task.pinned = !task.pinned
   task.updatedAt = nowIso()
   saveDb()
   return task
+}
+
+const toggleSubtaskStatus = (userId, taskId, subtaskId) => {
+  const task = getTask(userId, taskId)
+  if (!task || !Array.isArray(task.subtasks)) return null
+  const sub = task.subtasks.find((item) => item.id === subtaskId)
+  if (!sub) return null
+  sub.done = !sub.done
+  task.updatedAt = nowIso()
+  saveDb()
+  return task
+}
+
+const markTaskReminded = (userId, taskId) => {
+  const task = getTask(userId, taskId)
+  if (!task) return
+  task.remindedAt = nowIso()
+  saveDb({ silent: true })
 }
 
 const deleteTask = (userId, taskId) => {
@@ -135,12 +327,156 @@ const deleteTask = (userId, taskId) => {
   saveDb()
 }
 
-const getSubjectName = (userId, subjectId) => getSubject(userId, subjectId)?.name || ''
+/* ---------- Habits & Streak Engine ---------- */
+
+const getHabits = (userId) => database.habits.filter((habit) => habit.userId === userId)
+
+const getHabit = (userId, habitId) => database.habits.find((habit) => habit.userId === userId && habit.id === habitId) || null
+
+const saveHabit = (userId, habitId, { name, icon, color, targetPerWeek }) => {
+  const cleanColor = /^#[0-9a-fA-F]{6}$/.test(color) ? color : DEFAULT_SUBJECT_COLOR
+  const cleanTarget = Math.max(1, Math.min(7, Number(targetPerWeek) || 7))
+  const cleanIcon = String(icon || '🔥').trim().slice(0, 4) || '🔥'
+  const existing = habitId ? getHabit(userId, habitId) : null
+
+  if (existing) {
+    Object.assign(existing, {
+      name,
+      icon: cleanIcon,
+      color: cleanColor,
+      targetPerWeek: cleanTarget,
+      updatedAt: nowIso()
+    })
+  } else {
+    database.habits.push({
+      id: takeNextId(),
+      userId,
+      name,
+      icon: cleanIcon,
+      color: cleanColor,
+      targetPerWeek: cleanTarget,
+      checkins: [],
+      createdAt: nowIso(),
+      updatedAt: nowIso()
+    })
+  }
+  saveDb()
+}
+
+const deleteHabit = (userId, habitId) => {
+  database.habits = database.habits.filter((habit) => !(habit.userId === userId && habit.id === habitId))
+  saveDb()
+}
+
+const toggleHabitCheckin = (userId, habitId, dateKey = todayKey()) => {
+  const habit = getHabit(userId, habitId)
+  if (!habit || !isValidDateKey(dateKey)) return null
+  const set = new Set(habit.checkins || [])
+  if (set.has(dateKey)) set.delete(dateKey)
+  else set.add(dateKey)
+  habit.checkins = [...set].sort()
+  habit.updatedAt = nowIso()
+  saveDb()
+  return habit
+}
+
+const computeHabitStats = (habit) => {
+  const set = new Set(habit.checkins || [])
+  const today = todayKey()
+  const yesterday = addDaysToKey(today, -1)
+
+  let currentStreak = 0
+  let cursor = set.has(today) ? today : (set.has(yesterday) ? yesterday : '')
+  while (cursor && set.has(cursor)) {
+    currentStreak += 1
+    cursor = addDaysToKey(cursor, -1)
+  }
+
+  const sorted = [...set].sort()
+  let bestStreak = 0
+  let run = 0
+  sorted.forEach((key, idx) => {
+    if (idx === 0 || daysBetween(sorted[idx - 1], key) === 1) run += 1
+    else run = 1
+    if (run > bestStreak) bestStreak = run
+  })
+
+  const last7Keys = getLastNDaysKeys(7)
+  const doneLast7 = last7Keys.filter((key) => set.has(key)).length
+
+  return {
+    currentStreak,
+    bestStreak,
+    doneToday: set.has(today),
+    doneLast7,
+    totalCheckins: sorted.length
+  }
+}
+
+/* ---------- Pomodoro Settings & Focus Sessions ---------- */
+
+const getPomoSettings = () => sanitizePomoSettings(database.pomoSettings)
+
+const savePomoSettings = (settings) => {
+  database.pomoSettings = sanitizePomoSettings({ ...database.pomoSettings, ...settings })
+  saveDb()
+  return database.pomoSettings
+}
+
+const getFocusSessions = (userId) => database.focusSessions.filter((session) => session.userId === userId)
+
+const recordFocusSession = (userId, { taskId, durationMinutes, mode = 'pomo' }) => {
+  const minutes = Math.max(1, Math.round(Number(durationMinutes) || 0))
+  const task = taskId ? getTask(userId, Number(taskId)) : null
+  if (task) {
+    task.focusMinutes = (Number(task.focusMinutes) || 0) + minutes
+    task.updatedAt = nowIso()
+  }
+  const entry = {
+    id: takeNextId(),
+    userId,
+    taskId: task ? task.id : null,
+    subjectId: task ? task.subjectId : null,
+    taskTitle: task ? task.title : '',
+    durationMinutes: minutes,
+    mode: mode === 'stopwatch' ? 'stopwatch' : 'pomo',
+    dateKey: todayKey(),
+    completedAt: nowIso()
+  }
+  database.focusSessions.push(entry)
+  saveDb()
+  return entry
+}
+
+const getFocusMinutesForDate = (userId, dateKey = todayKey()) => getFocusSessions(userId)
+  .filter((session) => (session.dateKey || session.completedAt?.slice(0, 10)) === dateKey)
+  .reduce((sum, session) => sum + (Number(session.durationMinutes) || 0), 0)
+
+const getSubjectFocusMinutes = (userId, subjectId) => {
+  const fromSessions = getFocusSessions(userId)
+    .filter((session) => session.subjectId === subjectId)
+    .reduce((sum, session) => sum + (Number(session.durationMinutes) || 0), 0)
+  return fromSessions
+}
+
+const getWeeklyOverview = (userId) => {
+  const days = getLastNDaysKeys(7)
+  const tasks = getTasks(userId)
+  const sessions = getFocusSessions(userId)
+
+  return days.map((dateKey) => {
+    const completedTasks = tasks.filter((task) => task.status === 'completed' && task.completedAt?.slice(0, 10) === dateKey).length
+    const focusMinutes = sessions
+      .filter((session) => (session.dateKey || session.completedAt?.slice(0, 10)) === dateKey)
+      .reduce((sum, session) => sum + (Number(session.durationMinutes) || 0), 0)
+    return { dateKey, completedTasks, focusMinutes }
+  })
+}
 
 /* ---------- Full Backup Export & Import (Replace / Merge) ---------- */
 
 const exportBackupPayload = () => ({
-  version: 1,
+  version: 2,
   app: 'studyflow',
   exportedAt: nowIso(),
   data: JSON.parse(JSON.stringify(database))
@@ -170,21 +506,71 @@ const sanitizeTaskRecord = (raw, userId, validSubjectIds, fallbackId) => {
   const rawSubjectId = Number(raw.subjectId) || null
   const rawDue = typeof raw.dueDate === 'string' ? raw.dueDate.trim() : ''
   const dueDate = rawDue && isValidDateKey(rawDue) ? rawDue : null
-  const priority = ['low', 'medium', 'high'].includes(raw.priority) ? raw.priority : 'medium'
-  const status = raw.status === 'completed' ? 'completed' : 'pending'
+  const rawTime = typeof raw.dueTime === 'string' ? raw.dueTime.trim() : ''
+  const dueTime = rawTime && isValidTimeKey(rawTime) ? rawTime : null
+  const priority = VALID_PRIORITIES.includes(raw.priority) ? raw.priority : 'medium'
+  const status = VALID_STATUSES.includes(raw.status) ? raw.status : 'pending'
   const stamp = nowIso()
-  return {
+
+  return ensureTaskDefaults({
     id: Number(raw.id) > 0 ? Number(raw.id) : fallbackId,
     userId,
     subjectId: rawSubjectId && validSubjectIds.has(rawSubjectId) ? rawSubjectId : null,
     title,
     description: String(raw.description ?? '').trim().slice(0, 2000),
     dueDate,
+    dueTime,
     priority,
     status,
+    pinned: Boolean(raw.pinned),
+    tags: normalizeTagList(raw.tags),
+    repeat: VALID_REPEATS.includes(raw.repeat) ? raw.repeat : 'none',
+    subtasks: Array.isArray(raw.subtasks) ? raw.subtasks : [],
+    focusMinutes: Math.max(0, Number(raw.focusMinutes) || 0),
+    remindedAt: typeof raw.remindedAt === 'string' ? raw.remindedAt : null,
     completedAt: status === 'completed' ? (typeof raw.completedAt === 'string' ? raw.completedAt : stamp) : null,
     createdAt: typeof raw.createdAt === 'string' && raw.createdAt ? raw.createdAt : stamp,
     updatedAt: typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : stamp
+  })
+}
+
+const sanitizeHabitRecord = (raw, userId, fallbackId) => {
+  if (!raw || typeof raw !== 'object') return null
+  const name = String(raw.name ?? '').trim().slice(0, 80)
+  if (name.length < 1) return null
+  const color = /^#[0-9a-fA-F]{6}$/.test(String(raw.color ?? '')) ? String(raw.color) : DEFAULT_SUBJECT_COLOR
+  const checkins = Array.isArray(raw.checkins)
+    ? [...new Set(raw.checkins.filter((d) => typeof d === 'string' && isValidDateKey(d)))].sort()
+    : []
+  const stamp = nowIso()
+  return {
+    id: Number(raw.id) > 0 ? Number(raw.id) : fallbackId,
+    userId,
+    name,
+    icon: String(raw.icon || '🔥').trim().slice(0, 4) || '🔥',
+    color,
+    targetPerWeek: Math.max(1, Math.min(7, Number(raw.targetPerWeek) || 7)),
+    checkins,
+    createdAt: typeof raw.createdAt === 'string' && raw.createdAt ? raw.createdAt : stamp,
+    updatedAt: typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : stamp
+  }
+}
+
+const sanitizeFocusSessionRecord = (raw, userId, fallbackId) => {
+  if (!raw || typeof raw !== 'object') return null
+  const durationMinutes = Math.max(1, Math.round(Number(raw.durationMinutes) || 0))
+  const completedAt = typeof raw.completedAt === 'string' && raw.completedAt ? raw.completedAt : nowIso()
+  const rawDateKey = typeof raw.dateKey === 'string' && isValidDateKey(raw.dateKey) ? raw.dateKey : completedAt.slice(0, 10)
+  return {
+    id: Number(raw.id) > 0 ? Number(raw.id) : fallbackId,
+    userId,
+    taskId: Number(raw.taskId) || null,
+    subjectId: Number(raw.subjectId) || null,
+    taskTitle: String(raw.taskTitle ?? '').trim().slice(0, 180),
+    durationMinutes,
+    mode: raw.mode === 'stopwatch' ? 'stopwatch' : 'pomo',
+    dateKey: isValidDateKey(rawDateKey) ? rawDateKey : todayKey(),
+    completedAt
   }
 }
 
@@ -214,8 +600,29 @@ const normalizeBackupPayload = (payload, targetUserId) => {
     tasks.push(clean)
   })
 
+  const usedHabitIds = new Set()
+  const habits = []
+  ;(Array.isArray(source.habits) ? source.habits : []).forEach((item) => {
+    const clean = sanitizeHabitRecord(item, targetUserId, seq++)
+    if (!clean) return
+    while (usedHabitIds.has(clean.id)) clean.id = seq++
+    usedHabitIds.add(clean.id)
+    habits.push(clean)
+  })
+
+  const usedSessionIds = new Set()
+  const focusSessions = []
+  ;(Array.isArray(source.focusSessions) ? source.focusSessions : []).forEach((item) => {
+    const clean = sanitizeFocusSessionRecord(item, targetUserId, seq++)
+    if (!clean) return
+    while (usedSessionIds.has(clean.id)) clean.id = seq++
+    usedSessionIds.add(clean.id)
+    focusSessions.push(clean)
+  })
+
   const importedName = typeof source.profile?.name === 'string' ? source.profile.name.trim().slice(0, 80) : ''
-  return { profileName: importedName, subjects, tasks }
+  const pomoSettings = source.pomoSettings ? sanitizePomoSettings(source.pomoSettings) : null
+  return { profileName: importedName, subjects, tasks, habits, focusSessions, pomoSettings }
 }
 
 const importBackupPayload = (payload, mode = 'merge', options = {}) => {
@@ -226,18 +633,33 @@ const importBackupPayload = (payload, mode = 'merge', options = {}) => {
   if (normalized.profileName && (mode === 'replace' || database.profile.name === DEFAULT_PROFILE.name)) {
     database.profile.name = normalized.profileName
   }
-
-  if (mode === 'replace') {
-    const maxSubjectId = normalized.subjects.reduce((max, item) => Math.max(max, item.id), 0)
-    const maxTaskId = normalized.tasks.reduce((max, item) => Math.max(max, item.id), 0)
-    database.subjects = normalized.subjects
-    database.tasks = normalized.tasks
-    database.nextId = Math.max(maxSubjectId, maxTaskId, userId) + 1
-    saveDb({ silent: Boolean(options.silent) })
-    return { ok: true, subjectsCount: database.subjects.length, tasksCount: database.tasks.length }
+  if (normalized.pomoSettings) {
+    database.pomoSettings = normalized.pomoSettings
   }
 
-  // Merge mode: match subjects by case-insensitive name, and deduplicate tasks by (title + dueDate + subjectId)
+  if (mode === 'replace') {
+    const maxId = [
+      ...normalized.subjects,
+      ...normalized.tasks,
+      ...normalized.habits,
+      ...normalized.focusSessions
+    ].reduce((max, item) => Math.max(max, item.id), userId)
+
+    database.subjects = normalized.subjects
+    database.tasks = normalized.tasks
+    database.habits = normalized.habits
+    database.focusSessions = normalized.focusSessions
+    database.nextId = maxId + 1
+    saveDb({ silent: Boolean(options.silent) })
+    return {
+      ok: true,
+      subjectsCount: database.subjects.length,
+      tasksCount: database.tasks.length,
+      habitsCount: database.habits.length
+    }
+  }
+
+  // Merge mode
   const subjectIdMap = new Map()
   normalized.subjects.forEach((incoming) => {
     const match = database.subjects.find((existing) => existing.userId === userId && existing.name.toLowerCase() === incoming.name.toLowerCase())
@@ -263,8 +685,14 @@ const importBackupPayload = (payload, mode = 'merge', options = {}) => {
       if (incoming.updatedAt > duplicate.updatedAt) {
         Object.assign(duplicate, {
           description: incoming.description || duplicate.description,
+          dueTime: incoming.dueTime || duplicate.dueTime,
           priority: incoming.priority,
           status: incoming.status,
+          pinned: incoming.pinned || duplicate.pinned,
+          tags: normalizeTagList([...(duplicate.tags || []), ...(incoming.tags || [])]),
+          repeat: incoming.repeat !== 'none' ? incoming.repeat : duplicate.repeat,
+          subtasks: incoming.subtasks.length >= duplicate.subtasks.length ? incoming.subtasks : duplicate.subtasks,
+          focusMinutes: Math.max(duplicate.focusMinutes || 0, incoming.focusMinutes || 0),
           completedAt: incoming.completedAt,
           updatedAt: incoming.updatedAt
         })
@@ -274,10 +702,25 @@ const importBackupPayload = (payload, mode = 'merge', options = {}) => {
     database.tasks.push({ ...incoming, id: takeNextId(), userId, subjectId: mappedSubjectId })
   })
 
+  normalized.habits.forEach((incoming) => {
+    const match = database.habits.find((existing) => existing.userId === userId && existing.name.toLowerCase() === incoming.name.toLowerCase())
+    if (match) {
+      match.checkins = [...new Set([...(match.checkins || []), ...(incoming.checkins || [])])].sort()
+      return
+    }
+    database.habits.push({ ...incoming, id: takeNextId(), userId })
+  })
+
+  normalized.focusSessions.forEach((incoming) => {
+    const exists = database.focusSessions.some((existing) => existing.completedAt === incoming.completedAt && existing.durationMinutes === incoming.durationMinutes)
+    if (!exists) database.focusSessions.push({ ...incoming, id: takeNextId(), userId })
+  })
+
   saveDb({ silent: Boolean(options.silent) })
   return {
     ok: true,
     subjectsCount: getSubjects(userId).length,
-    tasksCount: getTasks(userId).length
+    tasksCount: getTasks(userId).length,
+    habitsCount: getHabits(userId).length
   }
 }

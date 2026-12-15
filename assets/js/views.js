@@ -1,10 +1,13 @@
-// Bilingual HTML templates (English & Arabic RTL) + Data & GitHub Sync page
+// Bilingual HTML templates (English & Arabic RTL) with all TickTick features
 
 const SUBJECT_DEFAULT_COLOR = '#6259d9'
 
 const getNavItems = () => [
   { page: 'dashboard', href: '#/dashboard', icon: '⌂', label: t('navDashboard') },
   { page: 'tasks', href: '#/tasks', icon: '☷', label: t('navTasks') },
+  { page: 'matrix', href: '#/matrix', icon: '⊞', label: t('navMatrix') },
+  { page: 'pomodoro', href: '#/pomodoro', icon: '◷', label: t('navPomodoro'), hasPomoBadge: true },
+  { page: 'habits', href: '#/habits', icon: '✦', label: t('navHabits') },
   { page: 'subjects', href: '#/subjects', icon: '▤', label: t('navSubjects') },
   { page: 'calendar', href: '#/calendar', icon: '▦', label: t('navCalendar') },
   { page: 'data', href: '#/data', icon: '⇅', label: t('navData') }
@@ -16,9 +19,14 @@ const isDarkTheme = () => document.documentElement.dataset.theme === 'dark'
 
 /* ---------- Sorting helpers ---------- */
 
-const compareByDueThenPriority = (a, b) => {
+const compareByPinDuePriority = (a, b) => {
+  if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1
   if (!a.dueDate !== !b.dueDate) return a.dueDate ? -1 : 1
   if (a.dueDate !== b.dueDate) return a.dueDate < b.dueDate ? -1 : 1
+  if ((a.dueTime || '') !== (b.dueTime || '')) {
+    if (!a.dueTime !== !b.dueTime) return a.dueTime ? -1 : 1
+    return a.dueTime < b.dueTime ? -1 : 1
+  }
   return PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]
 }
 
@@ -26,12 +34,12 @@ const compareTaskList = (a, b) => {
   const aCompleted = a.status === 'completed'
   const bCompleted = b.status === 'completed'
   if (aCompleted !== bCompleted) return aCompleted ? 1 : -1
-  const byDue = compareByDueThenPriority(a, b)
-  if (byDue !== 0) return byDue
+  const byPinDue = compareByPinDuePriority(a, b)
+  if (byPinDue !== 0) return byPinDue
   return b.createdAt.localeCompare(a.createdAt)
 }
 
-const isTaskOverdue = (task) => task.status === 'pending' && Boolean(task.dueDate) && task.dueDate < todayKey()
+const isTaskOverdue = (task) => task.status !== 'completed' && Boolean(task.dueDate) && task.dueDate < todayKey()
 
 /* ---------- Shared pieces ---------- */
 
@@ -57,10 +65,26 @@ const renderPanelHeader = ({ title, subtitle, side = '' }) => `<div class="panel
 
 const renderAddTaskButton = () => `<a class="btn btn-primary" href="#/tasks/new">＋ ${escapeHtml(t('addTaskBtn'))}</a>`
 
-/* ---------- Layouts ---------- */
+const renderTagChips = (tags) => {
+  if (!tags || tags.length === 0) return ''
+  return `<div class="tag-list">${tags.map((tag) => `<button type="button" class="tag-chip" data-action="select-tag" data-tag="${escapeHtml(tag)}">#${escapeHtml(tag)}</button>`).join('')}</div>`
+}
+
+const renderInlineSubtasks = (task) => {
+  const subs = task.subtasks || []
+  if (subs.length === 0) return ''
+  return `<div class="inline-subtasks">${subs.map((sub) => `<label class="inline-subtask${sub.done ? ' done' : ''}"><input type="checkbox" name="sub_${task.id}_${sub.id}" data-action="toggle-subtask" data-task-id="${task.id}" data-sub-id="${sub.id}"${sub.done ? ' checked' : ''}><span>${escapeHtml(sub.title)}</span></label>`).join('')}</div>`
+}
+
+/* ---------- App Shell ---------- */
 
 const renderShell = ({ user, pageTitle, activePage, flashes, content }) => {
-  const navLinks = getNavItems().map((item) => `<a class="nav-link ${item.page === activePage ? 'active' : ''}" href="${item.href}"${item.page === activePage ? ' aria-current="page"' : ''}><span class="nav-icon">${item.icon}</span> ${escapeHtml(item.label)}</a>`).join('')
+  const navLinks = getNavItems().map((item) => {
+    const badge = item.hasPomoBadge
+      ? `<span class="nav-badge" data-pomo-nav-badge${pomoState.running ? '' : ' hidden'}>${pomoState.running ? getPomoDisplayClock() : ''}</span>`
+      : ''
+    return `<a class="nav-link ${item.page === activePage ? 'active' : ''}" href="${item.href}"${item.page === activePage ? ' aria-current="page"' : ''}><span class="nav-icon">${item.icon}</span><span>${escapeHtml(item.label)}</span>${badge}</a>`
+  }).join('')
   const shownName = displayUserName(user)
   const userInitials = escapeHtml(initials(shownName))
 
@@ -109,41 +133,67 @@ const PROGRESS_CIRCUMFERENCE = 251.2
 
 const renderDashboard = (user) => {
   const tasks = getTasks(user.id)
+  const habits = getHabits(user.id)
+  const pomoSettings = getPomoSettings()
   const today = todayKey()
   const total = tasks.length
   const completed = tasks.filter((task) => task.status === 'completed').length
-  const pendingTasks = tasks.filter((task) => task.status === 'pending')
-  const pending = pendingTasks.length
-  const overdue = pendingTasks.filter((task) => task.dueDate && task.dueDate < today).length
-  const dueToday = pendingTasks.filter((task) => task.dueDate === today).length
+  const activeTasks = tasks.filter((task) => task.status !== 'completed')
+  const overdue = activeTasks.filter((task) => task.dueDate && task.dueDate < today).length
   const progress = total ? Math.round(completed / total * 100) : 0
 
-  const nextUp = [...pendingTasks].sort(compareByDueThenPriority).slice(0, 6)
-  const deadlines = pendingTasks
+  const focusToday = getFocusMinutesForDate(user.id, today)
+  const habitStats = habits.map(computeHabitStats)
+  const habitsDoneToday = habitStats.filter((item) => item.doneToday).length
+  const bestStreak = habitStats.reduce((max, item) => Math.max(max, item.bestStreak), 0)
+
+  const weekly = getWeeklyOverview(user.id)
+  const maxBarScore = Math.max(1, ...weekly.map((day) => day.completedTasks * 20 + day.focusMinutes))
+  const totalWeekFocus = weekly.reduce((sum, day) => sum + day.focusMinutes, 0)
+  const totalHabitCheckins = habitStats.reduce((sum, item) => sum + item.totalCheckins, 0)
+  const achievementScore = completed * 15 + totalWeekFocus + totalHabitCheckins * 10
+
+  const nextUp = [...activeTasks].sort(compareByPinDuePriority).slice(0, 6)
+  const deadlines = activeTasks
     .filter((task) => task.dueDate && task.dueDate >= today)
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
     .slice(0, 5)
 
   const progressTitle = total === 0 ? t('progressZeroTitle') : progress === 100 ? t('progressDoneTitle') : t('progressMidTitle')
-  const progressText = total === 0 ? t('progressZeroText') : t('progressMidText', { completed, total })
+  const progressText = total === 0 ? t('progressZeroText') : t('progressMidText', { completed, total, overdue })
 
   const statCards = [
     { label: t('statAllTasks'), icon: '☷', value: total, note: t('statAllNote'), noteClass: '' },
     { label: t('statCompleted'), icon: '✓', value: completed, note: t('statCompletedNote', { percent: progress }), noteClass: ' positive' },
-    { label: t('statDueToday'), icon: '◷', value: dueToday, note: t('statDueTodayNote'), noteClass: '' },
-    { label: t('statOverdue'), icon: '!', value: overdue, note: overdue ? t('statOverdueRestart') : t('statOverdueClear'), noteClass: '' }
-  ].map((card) => `<article class="stat-card reveal"><div class="stat-top">${escapeHtml(card.label)} <span class="stat-icon">${card.icon}</span></div><div class="stat-value">${card.value}</div><div class="stat-note${card.noteClass}">${escapeHtml(card.note)}</div></article>`).join('')
+    { label: t('statFocusToday'), icon: '🍅', value: `${focusToday}m`, note: t('statFocusTodayNote', { goal: pomoSettings.dailyGoalMin }), noteClass: focusToday >= pomoSettings.dailyGoalMin ? ' positive' : '' },
+    { label: t('statHabitsToday'), icon: '🔥', value: `${habitsDoneToday}/${habits.length}`, note: t('statHabitsTodayNote', { streak: bestStreak }), noteClass: '' }
+  ].map((card) => `<article class="stat-card reveal"><div class="stat-top">${escapeHtml(card.label)} <span class="stat-icon">${card.icon}</span></div><div class="stat-value">${escapeHtml(String(card.value))}</div><div class="stat-note${card.noteClass}">${escapeHtml(card.note)}</div></article>`).join('')
+
+  const weeklyBarsHtml = weekly.map((day) => {
+    const score = day.completedTasks * 20 + day.focusMinutes
+    const heightPct = score === 0 ? 5 : Math.max(12, Math.round(score / maxBarScore * 100))
+    const shortDay = formatDate(day.dateKey, { weekday: 'short' })
+    return `<div class="weekly-bar-col" title="${escapeHtml(day.dateKey)}: ${day.completedTasks} · ${day.focusMinutes}m">
+      <span class="weekly-bar-val">${day.completedTasks || ''}</span>
+      <div class="weekly-bar-track"><div class="weekly-bar-fill" style="height:${heightPct}%"></div></div>
+      <span class="weekly-bar-label">${escapeHtml(shortDay)}</span>
+    </div>`
+  }).join('')
 
   const nextUpHtml = nextUp.length === 0
     ? renderEmptyState({ icon: '✦', title: escapeHtml(t('emptyNextTitle')), text: escapeHtml(t('emptyNextText')), action: `<a class="btn btn-primary" href="#/tasks/new">＋ ${escapeHtml(t('addFirstTaskBtn'))}</a>` })
-    : `<div class="task-list">${nextUp.map((task) => `<div class="task-item"><input class="task-check" id="task-check-${task.id}" name="task-check-${task.id}" type="checkbox" data-action="toggle-task" data-id="${task.id}" aria-label="${escapeHtml(t('markTaskCompletedAria', { title: task.title }))}"><div class="task-main"><span class="task-name">${escapeHtml(task.title)}</span><div class="task-meta"><span>${escapeHtml(getSubjectName(user.id, task.subjectId) || t('unassigned'))}</span><span>·</span><span class="pill pill-${task.priority}">${escapeHtml(t('priorityWithWord', { priority: priorityLabel(task.priority) }))}</span></div></div><span class="task-date">${task.dueDate ? escapeHtml(formatDate(task.dueDate, { month: 'short', day: 'numeric' })) : escapeHtml(t('noDeadline'))}</span></div>`).join('')}</div>`
+    : `<div class="task-list">${nextUp.map((task) => {
+      const subs = task.subtasks || []
+      const subText = subs.length > 0 ? ` · ${t('subtasksProgress', { done: subs.filter((s) => s.done).length, total: subs.length })}` : ''
+      return `<div class="task-item"><input class="task-check" id="task-check-${task.id}" name="task-check-${task.id}" type="checkbox" data-action="toggle-task" data-id="${task.id}" aria-label="${escapeHtml(t('markTaskCompletedAria', { title: task.title }))}"><div class="task-main"><span class="task-name">${task.pinned ? '<span class="pin-indicator">📌</span>' : ''}${escapeHtml(task.title)}</span><div class="task-meta"><span>${escapeHtml((getSubjectName(user.id, task.subjectId) || t('unassigned')) + subText)}</span><span>·</span><span class="pill pill-${task.priority}">${escapeHtml(t('priorityWithWord', { priority: priorityLabel(task.priority) }))}</span>${task.repeat !== 'none' ? `<span class="pill">↻ ${escapeHtml(repeatLabel(task.repeat))}</span>` : ''}</div></div><button class="icon-action" type="button" data-action="focus-task" data-id="${task.id}" title="${escapeHtml(t('startFocusOnTask'))}" aria-label="${escapeHtml(t('startFocusOnTask'))}">🍅</button><span class="task-date">${task.dueDate ? escapeHtml(formatDate(task.dueDate, { month: 'short', day: 'numeric' })) : escapeHtml(t('noDeadline'))}</span></div>`
+    }).join('')}</div>`
 
   const deadlinesHtml = deadlines.length === 0
     ? renderEmptyState({ icon: '▦', title: escapeHtml(t('emptyDeadlinesTitle')), text: escapeHtml(t('emptyDeadlinesText')) })
     : deadlines.map((task) => {
       const diff = daysBetween(today, task.dueDate)
       const status = diff === 0 ? t('dueTodayLabel') : diff === 1 ? t('dueTomorrowLabel') : t('dueInDaysLabel', { days: diff })
-      return `<div class="deadline-row"><div class="date-block"><strong>${escapeHtml(formatDate(task.dueDate, { day: '2-digit' }))}</strong><small>${escapeHtml(formatDate(task.dueDate, { month: 'short' }))}</small></div><div class="deadline-copy"><strong>${escapeHtml(task.title)}</strong><small>${escapeHtml(getSubjectName(user.id, task.subjectId) || t('noSubject'))}</small></div><div class="deadline-status">${escapeHtml(status)}</div></div>`
+      return `<div class="deadline-row"><div class="date-block"><strong>${escapeHtml(formatDate(task.dueDate, { day: '2-digit' }))}</strong><small>${escapeHtml(formatDate(task.dueDate, { month: 'short' }))}</small></div><div class="deadline-copy"><strong>${escapeHtml(task.title)}</strong><small>${escapeHtml(getSubjectName(user.id, task.subjectId) || t('noSubject'))}${task.dueTime ? ` · ⏰ ${escapeHtml(task.dueTime)}` : ''}</small></div><div class="deadline-status">${escapeHtml(status)}</div></div>`
     }).join('')
 
   const shownFirstName = firstName(displayUserName(user))
@@ -157,8 +207,13 @@ ${renderPageHeading({ eyebrow: `${escapeHtml(t('dashEyebrow'))} <span>✦</span>
       ${renderPanelHeader({ title: escapeHtml(t('progressPanelTitle')), subtitle: escapeHtml(t('progressPanelSub')), side: `<a class="text-link" href="#/tasks">${escapeHtml(t('viewAllTasks'))} ${externalArrow()}</a>` })}
       <div class="progress-layout">
         <svg class="progress-ring" viewBox="0 0 100 100" role="img" aria-label="${escapeHtml(t('progressAria', { percent: progress }))}"><circle class="track" cx="50" cy="50" r="40"/><circle class="fill" cx="50" cy="50" r="40" stroke-dasharray="${PROGRESS_CIRCUMFERENCE}" stroke-dashoffset="${PROGRESS_CIRCUMFERENCE - (PROGRESS_CIRCUMFERENCE * progress / 100)}"/><text x="50" y="51">${progress}%</text></svg>
-        <div class="progress-copy"><strong>${escapeHtml(progressTitle)}</strong><p>${escapeHtml(progressText)}</p><div class="mini-legend"><span><i class="legend-dot"></i>${escapeHtml(t('completedCount', { count: completed }))}</span><span><i class="legend-dot pending"></i>${escapeHtml(t('pendingCount', { count: pending }))}</span></div></div>
+        <div class="progress-copy"><strong>${escapeHtml(progressTitle)}</strong><p>${escapeHtml(progressText)}</p><div class="mini-legend"><span><i class="legend-dot"></i>${escapeHtml(t('completedCount', { count: completed }))}</span><span><i class="legend-dot pending"></i>${escapeHtml(t('pendingCount', { count: activeTasks.length }))}</span></div></div>
       </div>
+    </section>
+    <section class="panel reveal">
+      ${renderPanelHeader({ title: escapeHtml(t('weeklyPanelTitle')), subtitle: escapeHtml(t('weeklyPanelSub')), side: `<span class="pill pill-progress">🏆 ${escapeHtml(t('achievementScoreLabel', { score: achievementScore }))}</span>` })}
+      <div class="weekly-bars">${weeklyBarsHtml}</div>
+      <div class="mini-legend" style="margin-top:12px"><span><i class="legend-dot"></i>${escapeHtml(t('weeklyTasksLegend'))}</span><span>🍅 ${escapeHtml(t('weeklyFocusLegend', { minutes: totalWeekFocus }))}</span></div>
     </section>
     <section class="panel reveal">
       ${renderPanelHeader({ title: escapeHtml(t('nextUpTitle')), subtitle: escapeHtml(t('nextUpSub')), side: `<a class="text-link" href="#/tasks">${escapeHtml(t('manageTasks'))} ${externalArrow()}</a>` })}
@@ -171,30 +226,58 @@ ${renderPageHeading({ eyebrow: `${escapeHtml(t('dashEyebrow'))} <span>✦</span>
       ${deadlinesHtml}
     </section>
     <section class="panel reveal">
-      ${renderPanelHeader({ title: escapeHtml(t('reminderTitle')), subtitle: escapeHtml(t('reminderSub')), side: '<span class="stat-icon">✧</span>' })}
-      <p style="color:var(--muted);font-size:12px;margin:0">${escapeHtml(t('reminderBody'))}</p>
-      <a class="btn btn-secondary" style="margin-top:16px" href="#/subjects">${escapeHtml(t('organizeSubjects'))} ${forwardArrow()}</a>
+      ${renderPanelHeader({ title: escapeHtml(t('reminderTitle')), subtitle: escapeHtml(t('reminderSub')), side: '<span class="stat-icon">🍅</span>' })}
+      <div class="btn-wrap" style="margin-top:4px">
+        <a class="btn btn-primary btn-small" href="#/pomodoro">🍅 ${escapeHtml(t('startPomodoroBtn'))}</a>
+        <a class="btn btn-secondary btn-small" href="#/matrix">⊞ ${escapeHtml(t('openMatrixBtn'))}</a>
+        <a class="btn btn-secondary btn-small" href="#/habits">🔥 ${escapeHtml(t('openHabitsBtn'))}</a>
+      </div>
     </section>
   </div>
 </div>`
 }
 
-/* ---------- Tasks ---------- */
+/* ---------- Tasks (Quick-Add, Smart Lists, Tags, Subtasks & Kanban) ---------- */
+
+const getTaskStatusPresentation = (task) => {
+  if (task.status === 'completed') return { css: 'pill-completed', label: t('statusCompleted') }
+  if (isTaskOverdue(task)) return { css: 'pill-overdue', label: t('statusOverdue') }
+  if (task.status === 'in_progress') return { css: 'pill-progress', label: t('statusInProgress') }
+  return { css: '', label: t('statusPending') }
+}
 
 const renderTaskRow = (user, task) => {
   const overdue = isTaskOverdue(task)
   const completed = task.status === 'completed'
-  const statusClass = completed ? 'pill-completed' : overdue ? 'pill-overdue' : ''
-  const statusLabel = completed ? t('statusCompleted') : overdue ? t('statusOverdue') : t('statusPending')
+  const statusInfo = getTaskStatusPresentation(task)
   const toggleLabel = completed ? t('markPending') : t('markCompleted')
+  const pinLabel = task.pinned ? t('unpinTask') : t('pinTask')
+  const subs = task.subtasks || []
+  const subSummary = subs.length > 0
+    ? `<span class="pill">${escapeHtml(t('subtasksProgress', { done: subs.filter((s) => s.done).length, total: subs.length }))}</span>`
+    : ''
+  const focusBadge = task.focusMinutes > 0
+    ? `<span class="pill">${escapeHtml(t('focusLoggedBadge', { minutes: task.focusMinutes }))}</span>`
+    : ''
+  const repeatBadge = task.repeat && task.repeat !== 'none'
+    ? `<span class="pill">↻ ${escapeHtml(repeatLabel(task.repeat))}</span>`
+    : ''
 
   return `<tr data-task-row data-status="${task.status}">
-    <td><span class="table-title">${escapeHtml(task.title)}</span>${task.description ? `<span class="table-sub">${escapeHtml(truncate(task.description, 72))}</span>` : ''}</td>
+    <td>
+      <span class="table-title">${task.pinned ? '<span class="pin-indicator">📌</span>' : ''}${escapeHtml(task.title)}</span>
+      ${task.description ? `<span class="table-sub">${escapeHtml(truncate(task.description, 72))}</span>` : ''}
+      <div class="tag-list">${repeatBadge}${subSummary}${focusBadge}</div>
+      ${renderTagChips(task.tags)}
+      ${renderInlineSubtasks(task)}
+    </td>
     <td>${escapeHtml(getSubjectName(user.id, task.subjectId) || '—')}</td>
-    <td>${task.dueDate ? escapeHtml(formatDate(task.dueDate, { month: 'short', day: 'numeric', year: 'numeric' })) : escapeHtml(t('noDeadline'))}${overdue ? `<span class="table-sub" style="color:var(--error)">${escapeHtml(t('statusOverdue'))}</span>` : ''}</td>
+    <td>${task.dueDate ? escapeHtml(formatDate(task.dueDate, { month: 'short', day: 'numeric', year: 'numeric' })) : escapeHtml(t('noDeadline'))}${task.dueTime ? `<span class="table-sub">⏰ ${escapeHtml(task.dueTime)}</span>` : ''}${overdue ? `<span class="table-sub" style="color:var(--error)">${escapeHtml(t('statusOverdue'))}</span>` : ''}</td>
     <td><span class="pill pill-${task.priority}">${escapeHtml(priorityLabel(task.priority))}</span></td>
-    <td><span class="pill ${statusClass}">${escapeHtml(statusLabel)}</span></td>
+    <td><span class="pill ${statusInfo.css}">${escapeHtml(statusInfo.label)}</span></td>
     <td><div class="table-actions">
+      <button class="icon-action${task.pinned ? ' pinned' : ''}" type="button" data-action="pin-task" data-id="${task.id}" title="${escapeHtml(pinLabel)}" aria-label="${escapeHtml(pinLabel)}">📌</button>
+      <button class="icon-action" type="button" data-action="focus-task" data-id="${task.id}" title="${escapeHtml(t('startFocusOnTask'))}" aria-label="${escapeHtml(t('startFocusOnTask'))}">🍅</button>
       <button class="icon-action" type="button" data-action="toggle-task" data-id="${task.id}" title="${escapeHtml(toggleLabel)}" aria-label="${escapeHtml(toggleLabel)}">${completed ? '↶' : '✓'}</button>
       <a class="icon-action" href="#/tasks/${task.id}/edit" title="${escapeHtml(t('editTask'))}" aria-label="${escapeHtml(t('editTask'))}">✎</a>
       <button class="icon-action delete" type="button" data-action="delete-task" data-id="${task.id}" title="${escapeHtml(t('deleteTask'))}" aria-label="${escapeHtml(t('deleteTask'))}" data-confirm="${escapeHtml(t('confirmDeleteTask'))}">×</button>
@@ -202,17 +285,97 @@ const renderTaskRow = (user, task) => {
   </tr>`
 }
 
-const renderTasksPage = (user, { subjectFilterId, search, status }) => {
+const KANBAN_STAGE_ORDER = ['pending', 'in_progress', 'completed']
+
+const renderKanbanCard = (user, task) => {
+  const stageIdx = KANBAN_STAGE_ORDER.indexOf(task.status)
+  const prevStage = stageIdx > 0 ? KANBAN_STAGE_ORDER[stageIdx - 1] : ''
+  const nextStage = stageIdx < KANBAN_STAGE_ORDER.length - 1 ? KANBAN_STAGE_ORDER[stageIdx + 1] : ''
+  const subs = task.subtasks || []
+
+  return `<article class="kanban-card" draggable="true" data-kanban-task="${task.id}" data-task-row data-status="${task.status}">
+    <div class="kanban-card-top">
+      <span class="kanban-card-title">${task.pinned ? '<span class="pin-indicator">📌</span>' : ''}${escapeHtml(task.title)}</span>
+      <span class="pill pill-${task.priority}">${escapeHtml(priorityLabel(task.priority))}</span>
+    </div>
+    <div class="kanban-card-meta">
+      <span>${escapeHtml(getSubjectName(user.id, task.subjectId) || t('unassigned'))}</span>
+      ${task.dueDate ? `<span>· ${escapeHtml(formatDate(task.dueDate, { month: 'short', day: 'numeric' }))}${task.dueTime ? ` ${escapeHtml(task.dueTime)}` : ''}</span>` : ''}
+      ${task.repeat !== 'none' ? `<span>· ↻ ${escapeHtml(repeatLabel(task.repeat))}</span>` : ''}
+      ${subs.length > 0 ? `<span>· ${escapeHtml(t('subtasksProgress', { done: subs.filter((s) => s.done).length, total: subs.length }))}</span>` : ''}
+      ${task.focusMinutes > 0 ? `<span>· 🍅 ${task.focusMinutes}m</span>` : ''}
+    </div>
+    ${renderTagChips(task.tags)}
+    ${renderInlineSubtasks(task)}
+    <div class="kanban-card-actions">
+      <div class="table-actions">
+        ${prevStage ? `<button class="icon-action" type="button" data-action="set-task-stage" data-id="${task.id}" data-stage="${prevStage}" title="${escapeHtml(t('movePrevStage'))}" aria-label="${escapeHtml(t('movePrevStage'))}">${backArrow()}</button>` : ''}
+        ${nextStage ? `<button class="icon-action" type="button" data-action="set-task-stage" data-id="${task.id}" data-stage="${nextStage}" title="${escapeHtml(t('moveNextStage'))}" aria-label="${escapeHtml(t('moveNextStage'))}">${forwardArrow()}</button>` : ''}
+      </div>
+      <div class="table-actions">
+        <button class="icon-action${task.pinned ? ' pinned' : ''}" type="button" data-action="pin-task" data-id="${task.id}" title="${escapeHtml(t('pinTask'))}" aria-label="${escapeHtml(t('pinTask'))}">📌</button>
+        <button class="icon-action" type="button" data-action="focus-task" data-id="${task.id}" title="${escapeHtml(t('startFocusOnTask'))}" aria-label="${escapeHtml(t('startFocusOnTask'))}">🍅</button>
+        <a class="icon-action" href="#/tasks/${task.id}/edit" title="${escapeHtml(t('editTask'))}" aria-label="${escapeHtml(t('editTask'))}">✎</a>
+        <button class="icon-action delete" type="button" data-action="delete-task" data-id="${task.id}" title="${escapeHtml(t('deleteTask'))}" aria-label="${escapeHtml(t('deleteTask'))}" data-confirm="${escapeHtml(t('confirmDeleteTask'))}">×</button>
+      </div>
+    </div>
+  </article>`
+}
+
+const renderKanbanBoard = (user, tasks) => {
+  const columns = [
+    { key: 'pending', title: t('statusPending') },
+    { key: 'in_progress', title: t('statusInProgress') },
+    { key: 'completed', title: t('statusCompleted') }
+  ]
+  return `<div class="kanban-grid">${columns.map((col) => {
+    const colTasks = tasks.filter((task) => task.status === col.key)
+    const cardsHtml = colTasks.length === 0
+      ? `<p style="color:var(--muted);font-size:11px;text-align:center;margin:28px 0">${escapeHtml(t('kanbanEmptyCol'))}</p>`
+      : colTasks.map((task) => renderKanbanCard(user, task)).join('')
+    return `<div class="kanban-col" data-kanban-col="${col.key}">
+      <div class="kanban-col-head"><span>${escapeHtml(col.title)}</span><span class="pill">${colTasks.length}</span></div>
+      <div class="kanban-cards">${cardsHtml}</div>
+    </div>`
+  }).join('')}</div><div class="filter-empty" id="filterEmpty" hidden>${escapeHtml(t('filterEmpty'))}</div>`
+}
+
+const renderTasksPage = (user, filterState) => {
+  const { subjectFilterId, search, status, smartList, tag, viewMode } = filterState
   const subjectFilter = subjectFilterId ? getSubject(user.id, subjectFilterId) : null
-  const tasks = getTasks(user.id)
-    .filter((task) => !subjectFilter || task.subjectId === subjectFilter.id)
+  const allUserTasks = getTasks(user.id).filter((task) => !subjectFilter || task.subjectId === subjectFilter.id)
+  const availableTags = getAllTags(user.id)
+
+  const smartTabsDef = [
+    ['all', t('smartAll')],
+    ['today', t('smartToday')],
+    ['tomorrow', t('smartTomorrow')],
+    ['week', t('smartWeek')],
+    ['overdue', t('smartOverdue')],
+    ['completed', t('smartCompleted')]
+  ]
+
+  const smartTabsHtml = `<div class="smart-tabs">${smartTabsDef.map(([key, label]) => {
+    const cnt = allUserTasks.filter((task) => matchesSmartList(task, key)).length
+    return `<button type="button" class="smart-tab${smartList === key ? ' active' : ''}" data-action="select-smart-list" data-smart="${key}">${escapeHtml(label)}<span class="tab-count">${cnt}</span></button>`
+  }).join('')}</div>`
+
+  const tasks = allUserTasks
+    .filter((task) => matchesSmartList(task, smartList))
+    .filter((task) => !tag || (task.tags || []).some((item) => item.toLowerCase() === tag.toLowerCase()))
     .sort(compareTaskList)
 
   const statusOptions = [
     ['all', t('filterAll')],
     ['pending', t('statusPending')],
+    ['in_progress', t('statusInProgress')],
     ['completed', t('statusCompleted')]
   ].map(([value, label]) => `<option value="${value}"${value === status ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')
+
+  const tagOptions = [
+    `<option value="">${escapeHtml(t('tagFilterAll'))}</option>`,
+    ...availableTags.map((item) => `<option value="${escapeHtml(item)}"${item.toLowerCase() === (tag || '').toLowerCase() ? ' selected' : ''}>#${escapeHtml(item)}</option>`)
+  ].join('')
 
   const subjectChip = subjectFilter
     ? `<a class="text-link" href="#/tasks" title="${escapeHtml(t('clearSubjectFilter'))}" aria-label="${escapeHtml(t('clearSubjectFilter'))} ${escapeHtml(subjectFilter.name)}">${escapeHtml(t('subjectChip', { name: subjectFilter.name }))}</a>`
@@ -220,26 +383,67 @@ const renderTasksPage = (user, { subjectFilterId, search, status }) => {
 
   const countLabel = tasks.length === 1 ? t('taskCountOne') : t('taskCountMany', { count: tasks.length })
 
+  const permState = getNotificationPermissionState()
+  const notifControl = permState === 'default'
+    ? `<button class="btn btn-secondary" type="button" data-action="enable-notifications">${escapeHtml(t('enableRemindersBtn'))}</button>`
+    : permState === 'granted'
+      ? `<span class="pill pill-completed">${escapeHtml(t('remindersEnabledBadge'))}</span>`
+      : ''
+
   const body = tasks.length === 0
     ? renderEmptyState({ icon: '☷', title: escapeHtml(t('emptyTasksTitle')), text: escapeHtml(t('emptyTasksText')), action: `<a class="btn btn-primary" href="#/tasks/new">＋ ${escapeHtml(t('addStudyTask'))}</a>` })
-    : `<div class="table-wrap"><table class="data-table"><thead><tr><th>${escapeHtml(t('colTask'))}</th><th>${escapeHtml(t('colSubject'))}</th><th>${escapeHtml(t('colDeadline'))}</th><th>${escapeHtml(t('colPriority'))}</th><th>${escapeHtml(t('colStatus'))}</th><th>${escapeHtml(t('colActions'))}</th></tr></thead><tbody>${tasks.map((task) => renderTaskRow(user, task)).join('')}</tbody></table></div><div class="filter-empty" id="filterEmpty" hidden>${escapeHtml(t('filterEmpty'))}</div>`
+    : viewMode === 'kanban'
+      ? renderKanbanBoard(user, tasks)
+      : `<div class="table-wrap"><table class="data-table"><thead><tr><th>${escapeHtml(t('colTask'))}</th><th>${escapeHtml(t('colSubject'))}</th><th>${escapeHtml(t('colDeadline'))}</th><th>${escapeHtml(t('colPriority'))}</th><th>${escapeHtml(t('colStatus'))}</th><th>${escapeHtml(t('colActions'))}</th></tr></thead><tbody>${tasks.map((task) => renderTaskRow(user, task)).join('')}</tbody></table></div><div class="filter-empty" id="filterEmpty" hidden>${escapeHtml(t('filterEmpty'))}</div>`
 
   return `
-${renderPageHeading({ eyebrow: escapeHtml(t('tasksEyebrow')), title: escapeHtml(t('tasksTitle')), text: escapeHtml(t('tasksSubtitle')), action: renderAddTaskButton() })}
+${renderPageHeading({ eyebrow: escapeHtml(t('tasksEyebrow')), title: escapeHtml(t('tasksTitle')), text: escapeHtml(t('tasksSubtitle')), action: `<div class="table-actions">${notifControl}${renderAddTaskButton()}</div>` })}
 <section class="panel reveal">
+  <form class="quick-add-box" data-form="quick-task" novalidate>
+    <div class="quick-add-row">
+      <input id="quick_task_input" name="quick_task_input" placeholder="${escapeHtml(t('quickAddPlaceholder'))}" aria-label="${escapeHtml(t('quickAddBtn'))}" required>
+      <button class="btn btn-primary" type="submit">⚡ ${escapeHtml(t('quickAddBtn'))}</button>
+    </div>
+    <div class="quick-add-hint">${escapeHtml(t('quickAddHint'))}</div>
+  </form>
+  ${smartTabsHtml}
   <div class="toolbar">
     <input class="toolbar-input" id="task-search" name="task-search" type="search" placeholder="${escapeHtml(t('searchPlaceholder'))}" aria-label="${escapeHtml(t('searchAria'))}" data-task-search value="${escapeHtml(search)}">
     <select id="task-filter" name="task-filter" data-task-filter aria-label="${escapeHtml(t('filterAria'))}">${statusOptions}</select>
+    <select id="task-tag-filter" name="task-tag-filter" data-task-tag-filter aria-label="${escapeHtml(t('tagFilterAll'))}">${tagOptions}</select>
     ${subjectChip}
+    <div class="view-switch" role="group">
+      <button type="button" class="${viewMode !== 'kanban' ? 'active' : ''}" data-action="set-view-mode" data-view="list">☷ ${escapeHtml(t('viewList'))}</button>
+      <button type="button" class="${viewMode === 'kanban' ? 'active' : ''}" data-action="set-view-mode" data-view="kanban">▥ ${escapeHtml(t('viewKanban'))}</button>
+    </div>
     <span class="toolbar-count">${escapeHtml(countLabel)}</span>
   </div>
   ${body}
 </section>`
 }
 
+const renderSubtaskEditRow = (sub = { title: '', done: false }, idx = 0) => `<div class="subtask-edit-row" data-subtask-edit-row>
+  <input type="checkbox" name="subtask_done_${idx}" data-subtask-done${sub.done ? ' checked' : ''} aria-label="${escapeHtml(t('markCompleted'))}">
+  <input type="text" name="subtask_title_${idx}" data-subtask-title maxlength="140" placeholder="${escapeHtml(t('placeholderSubtask'))}" aria-label="${escapeHtml(t('placeholderSubtask'))}" value="${escapeHtml(sub.title)}">
+  <button class="icon-action delete" type="button" data-action="remove-subtask-row" aria-label="${escapeHtml(t('removeSubtaskAria'))}">×</button>
+</div>`
+
 const renderTaskForm = (user, task) => {
   const subjects = getSubjectsByName(user.id)
-  const values = task || { title: '', description: '', subjectId: null, dueDate: '', priority: 'medium' }
+  const values = task || {
+    title: '',
+    description: '',
+    subjectId: null,
+    dueDate: '',
+    dueTime: '',
+    priority: 'medium',
+    status: 'pending',
+    repeat: 'none',
+    pinned: false,
+    tags: [],
+    subtasks: []
+  }
+
   const subjectOptions = subjects.map((subject) => `<option value="${subject.id}"${values.subjectId === subject.id ? ' selected' : ''}>${escapeHtml(subject.name)}</option>`).join('')
   const priorityOptions = [
     ['low', t('priorityOptLow')],
@@ -247,9 +451,25 @@ const renderTaskForm = (user, task) => {
     ['high', t('priorityOptHigh')]
   ].map(([value, label]) => `<option value="${value}"${values.priority === value ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')
 
+  const statusOptions = [
+    ['pending', t('statusPending')],
+    ['in_progress', t('statusInProgress')],
+    ['completed', t('statusCompleted')]
+  ].map(([value, label]) => `<option value="${value}"${values.status === value ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')
+
+  const repeatOptions = [
+    ['none', t('repeatNone')],
+    ['daily', t('repeatDaily')],
+    ['weekly', t('repeatWeekly')],
+    ['monthly', t('repeatMonthly')]
+  ].map(([value, label]) => `<option value="${value}"${values.repeat === value ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')
+
   const subjectHelp = subjects.length === 0
     ? `<span class="form-help">${escapeHtml(t('helpCreateSubjectPrefix'))}<a class="text-link" href="#/subjects/new">${escapeHtml(t('helpCreateSubjectLink'))}</a>${escapeHtml(t('helpCreateSubjectSuffix'))}</span>`
     : ''
+
+  const subtaskRows = (values.subtasks && values.subtasks.length > 0 ? values.subtasks : [{ title: '', done: false }])
+    .map((sub, idx) => renderSubtaskEditRow(sub, idx)).join('')
 
   return `
 ${renderPageHeading({ eyebrow: escapeHtml(t('taskFormEyebrow')), title: escapeHtml(task ? t('editTaskHeading') : t('addTaskHeading')), text: escapeHtml(t('taskFormSubtitle')), action: `<a class="btn btn-secondary" href="#/tasks">${backArrow()} ${escapeHtml(t('backToTasks'))}</a>`, reveal: false })}
@@ -260,10 +480,245 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('taskFormEyebrow')), title: escapeHt
       <div class="form-field full"><label for="title">${escapeHtml(t('labelTaskTitle'))}</label><input id="title" name="title" maxlength="180" placeholder="${escapeHtml(t('placeholderTaskTitle'))}" value="${escapeHtml(values.title)}" required></div>
       <div class="form-field full"><label for="description">${escapeHtml(t('labelNotes'))}</label><textarea id="description" name="description" maxlength="2000" placeholder="${escapeHtml(t('placeholderNotes'))}">${escapeHtml(values.description)}</textarea></div>
       <div class="form-field"><label for="subject_id">${escapeHtml(t('labelSubject'))}</label><select id="subject_id" name="subject_id"><option value="">${escapeHtml(t('noSubject'))}</option>${subjectOptions}</select>${subjectHelp}</div>
-      <div class="form-field"><label for="due_date">${escapeHtml(t('labelDeadline'))}</label><input id="due_date" name="due_date" type="date" value="${escapeHtml(values.dueDate || '')}"></div>
       <div class="form-field"><label for="priority">${escapeHtml(t('labelPriority'))}</label><select id="priority" name="priority">${priorityOptions}</select></div>
+      <div class="form-field"><label for="due_date">${escapeHtml(t('labelDeadline'))}</label><input id="due_date" name="due_date" type="date" value="${escapeHtml(values.dueDate || '')}"></div>
+      <div class="form-field"><label for="due_time">${escapeHtml(t('labelDueTime'))}</label><input id="due_time" name="due_time" type="time" value="${escapeHtml(values.dueTime || '')}"></div>
+      <div class="form-field"><label for="status">${escapeHtml(t('labelStatus'))}</label><select id="status" name="status">${statusOptions}</select></div>
+      <div class="form-field"><label for="repeat">${escapeHtml(t('labelRepeat'))}</label><select id="repeat" name="repeat">${repeatOptions}</select></div>
+      <div class="form-field full"><label for="tags">${escapeHtml(t('labelTags'))}</label><input id="tags" name="tags" placeholder="${escapeHtml(t('placeholderTags'))}" value="${escapeHtml((values.tags || []).join(', '))}"></div>
+      <div class="form-field full">
+        <label>${escapeHtml(t('labelSubtasks'))}</label>
+        <div class="subtask-builder" id="subtaskBuilder">${subtaskRows}</div>
+        <div><button class="btn btn-secondary btn-small" type="button" data-action="add-subtask-row" style="margin-top:8px">＋ ${escapeHtml(t('addSubtaskBtn'))}</button></div>
+      </div>
+      <div class="form-field full">
+        <label class="checkbox-row" for="pinned">
+          <input id="pinned" name="pinned" type="checkbox"${values.pinned ? ' checked' : ''}>
+          <span>📌 ${escapeHtml(t('labelPinnedTask'))}</span>
+        </label>
+      </div>
     </div>
     <div class="form-actions"><button class="btn btn-primary" type="submit">${escapeHtml(task ? t('saveChanges') : t('addTaskBtn'))}</button><a class="btn btn-secondary" href="#/tasks">${escapeHtml(t('cancel'))}</a></div>
+  </form>
+</section>`
+}
+
+/* ---------- Eisenhower Matrix (#/matrix) ---------- */
+
+const renderMatrixPage = (user) => {
+  const groups = groupTasksByEisenhower(getTasks(user.id))
+  const quadrants = [
+    { key: 'q1', css: 'matrix-q1', badge: 'Ⅰ', title: t('q1Title'), sub: t('q1Sub') },
+    { key: 'q2', css: 'matrix-q2', badge: 'Ⅱ', title: t('q2Title'), sub: t('q2Sub') },
+    { key: 'q3', css: 'matrix-q3', badge: 'Ⅲ', title: t('q3Title'), sub: t('q3Sub') },
+    { key: 'q4', css: 'matrix-q4', badge: 'Ⅳ', title: t('q4Title'), sub: t('q4Sub') }
+  ]
+
+  const quadHtml = quadrants.map((quad) => {
+    const items = [...groups[quad.key]].sort(compareByPinDuePriority)
+    const listHtml = items.length === 0
+      ? `<p style="color:var(--muted);font-size:11px;margin:22px 0;text-align:center">${escapeHtml(t('matrixEmptyQuad'))}</p>`
+      : items.map((task) => {
+        const moveOptions = quadrants.map((opt) => `<option value="${opt.key}"${opt.key === quad.key ? ' selected' : ''}>${opt.badge} · ${escapeHtml(opt.title)}</option>`).join('')
+        return `<div class="matrix-item">
+          <input class="task-check" id="matrix-check-${task.id}" name="matrix-check-${task.id}" type="checkbox" data-action="toggle-task" data-id="${task.id}" aria-label="${escapeHtml(t('markTaskCompletedAria', { title: task.title }))}">
+          <div class="task-main">
+            <a class="task-name" href="#/tasks/${task.id}/edit">${task.pinned ? '📌 ' : ''}${escapeHtml(task.title)}</a>
+            <div class="task-meta">
+              <span>${escapeHtml(getSubjectName(user.id, task.subjectId) || t('unassigned'))}</span>
+              ${task.dueDate ? `<span>· ${escapeHtml(formatDate(task.dueDate, { month: 'short', day: 'numeric' }))}</span>` : ''}
+            </div>
+          </div>
+          <button class="icon-action" type="button" data-action="focus-task" data-id="${task.id}" title="${escapeHtml(t('startFocusOnTask'))}" aria-label="${escapeHtml(t('startFocusOnTask'))}">🍅</button>
+          <select class="matrix-move-select" name="quad_move_${task.id}" data-matrix-move data-id="${task.id}" aria-label="${escapeHtml(t('moveQuadLabel'))}">${moveOptions}</select>
+        </div>`
+      }).join('')
+
+    return `<section class="matrix-quad ${quad.css} reveal">
+      <div class="matrix-head">
+        <div><h3>${quad.badge} · ${escapeHtml(quad.title)}</h3><p>${escapeHtml(quad.sub)}</p></div>
+        <span class="pill">${items.length}</span>
+      </div>
+      <div>${listHtml}</div>
+    </section>`
+  }).join('')
+
+  return `
+${renderPageHeading({ eyebrow: escapeHtml(t('matrixEyebrow')), title: escapeHtml(t('matrixTitle')), text: escapeHtml(t('matrixSubtitle')), action: renderAddTaskButton() })}
+<div class="matrix-grid">${quadHtml}</div>`
+}
+
+/* ---------- Pomodoro Focus & White Noise (#/pomodoro) ---------- */
+
+const renderPomodoroPage = (user) => {
+  const settings = getPomoSettings()
+  const activeTasks = getTasks(user.id).filter((task) => task.status !== 'completed').sort(compareByPinDuePriority)
+  const today = todayKey()
+  const todayMinutes = getFocusMinutesForDate(user.id, today)
+  const goalPct = Math.min(100, Math.round(todayMinutes / settings.dailyGoalMin * 100))
+  const todaySessions = getFocusSessions(user.id)
+    .filter((session) => (session.dateKey || session.completedAt?.slice(0, 10)) === today)
+    .sort((a, b) => b.completedAt.localeCompare(a.completedAt))
+
+  const modes = [
+    ['focus', t('pomoModeFocus')],
+    ['short', t('pomoModeShort')],
+    ['long', t('pomoModeLong')],
+    ['stopwatch', t('pomoModeStopwatch')]
+  ]
+
+  const sounds = [
+    ['off', t('pomoSoundOff')],
+    ['brown', t('pomoSoundBrown')],
+    ['rain', t('pomoSoundRain')]
+  ]
+
+  const taskOptions = [
+    `<option value="">${escapeHtml(t('pomoGeneralFocus'))}</option>`,
+    ...activeTasks.map((task) => `<option value="${task.id}"${pomoState.selectedTaskId === task.id ? ' selected' : ''}>${escapeHtml(task.title)}</option>`)
+  ].join('')
+
+  const dashOffset = POMO_RING_CIRCUMFERENCE - (POMO_RING_CIRCUMFERENCE * getPomoProgressFraction())
+  const currentModeLabel = dictModeLabel(pomoState.mode)
+
+  const historyHtml = todaySessions.length === 0
+    ? `<p style="color:var(--muted);font-size:11px;margin:12px 0 0">${escapeHtml(t('pomoHistoryEmpty'))}</p>`
+    : `<div class="pomo-log-list">${todaySessions.slice(0, 8).map((item) => `<div class="pomo-log-row"><div><strong>${escapeHtml(item.taskTitle || t('pomoGeneralFocus'))}</strong><span class="table-sub">${escapeHtml(item.mode === 'stopwatch' ? t('pomoStopwatchBadge') : t('pomoTimerBadge'))}</span></div><span class="pill pill-completed">🍅 ${escapeHtml(t('pomoSessionItem', { minutes: item.durationMinutes }))}</span></div>`).join('')}</div>`
+
+  return `
+${renderPageHeading({ eyebrow: escapeHtml(t('pomoEyebrow')), title: escapeHtml(t('pomoTitle')), text: escapeHtml(t('pomoSubtitle')) })}
+<div class="pomo-layout">
+  <section class="panel reveal">
+    <div class="pomo-center">
+      <div class="pomo-modes">${modes.map(([key, label]) => `<button type="button" class="smart-tab${pomoState.mode === key ? ' active' : ''}" data-action="pomo-mode" data-mode="${key}">${escapeHtml(label)}</button>`).join('')}</div>
+      <div class="pomo-ring-wrap">
+        <svg class="pomo-svg" viewBox="0 0 200 200" aria-hidden="true">
+          <circle class="track" cx="100" cy="100" r="90"/>
+          <circle class="fill" data-pomo-ring cx="100" cy="100" r="90" stroke-dasharray="${POMO_RING_CIRCUMFERENCE}" stroke-dashoffset="${dashOffset}"/>
+        </svg>
+        <div class="pomo-clock-overlay">
+          <div class="pomo-clock-digits" data-pomo-clock>${getPomoDisplayClock()}</div>
+          <div class="pomo-clock-sub">${escapeHtml(currentModeLabel)}</div>
+        </div>
+      </div>
+      <div class="pomo-controls">
+        <button class="btn btn-primary" type="button" data-action="pomo-toggle">${pomoState.running ? `⏸ ${escapeHtml(t('pomoPause'))}` : `▶ ${escapeHtml(t('pomoStart'))}`}</button>
+        <button class="btn btn-secondary" type="button" data-action="pomo-reset">↺ ${escapeHtml(t('pomoReset'))}</button>
+        ${(pomoState.mode === 'focus' || pomoState.mode === 'stopwatch') ? `<button class="btn btn-secondary" type="button" data-action="pomo-finish">✓ ${escapeHtml(t('pomoFinishLog'))}</button>` : ''}
+      </div>
+      <div class="form-field" style="width:100%;max-width:410px;text-align:start">
+        <label for="pomo_task_select">${escapeHtml(t('pomoLinkTaskLabel'))}</label>
+        <select id="pomo_task_select" name="pomo_task_select" data-pomo-task>${taskOptions}</select>
+      </div>
+      <div style="margin-top:16px">
+        <div style="font-size:11px;font-weight:700;color:var(--muted)">${escapeHtml(t('pomoSoundLabel'))}</div>
+        <div class="sound-pills">${sounds.map(([key, label]) => `<button type="button" class="smart-tab${pomoState.sound === key ? ' active' : ''}" data-action="pomo-sound" data-sound="${key}">${escapeHtml(label)}</button>`).join('')}</div>
+      </div>
+    </div>
+  </section>
+  <div>
+    <section class="panel reveal">
+      ${renderPanelHeader({ title: escapeHtml(t('pomoTodayTitle')), subtitle: escapeHtml(t('pomoTodaySub', { done: todayMinutes, goal: settings.dailyGoalMin, percent: goalPct })) })}
+      <div class="progress-line"><span data-progress="${goalPct}"></span></div>
+      ${historyHtml}
+    </section>
+    <section class="panel reveal">
+      ${renderPanelHeader({ title: escapeHtml(t('pomoSettingsTitle')), subtitle: escapeHtml(t('pomoSettingsSub')) })}
+      <form data-form="pomo-settings" novalidate>
+        <div class="form-grid">
+          <div class="form-field"><label for="focus_min">${escapeHtml(t('labelFocusMin'))}</label><input id="focus_min" name="focus_min" type="number" min="1" max="180" value="${settings.focusMin}" required></div>
+          <div class="form-field"><label for="short_min">${escapeHtml(t('labelShortMin'))}</label><input id="short_min" name="short_min" type="number" min="1" max="60" value="${settings.shortBreakMin}" required></div>
+          <div class="form-field"><label for="long_min">${escapeHtml(t('labelLongMin'))}</label><input id="long_min" name="long_min" type="number" min="1" max="90" value="${settings.longBreakMin}" required></div>
+          <div class="form-field"><label for="daily_goal_min">${escapeHtml(t('labelDailyGoalMin'))}</label><input id="daily_goal_min" name="daily_goal_min" type="number" min="10" max="720" value="${settings.dailyGoalMin}" required></div>
+        </div>
+        <div class="btn-wrap"><button class="btn btn-secondary" type="submit">${escapeHtml(t('savePomoSettingsBtn'))}</button></div>
+      </form>
+    </section>
+  </div>
+</div>`
+}
+
+const dictModeLabel = (mode) => {
+  if (mode === 'short') return t('pomoModeShort')
+  if (mode === 'long') return t('pomoModeLong')
+  if (mode === 'stopwatch') return t('pomoModeStopwatch')
+  return t('pomoModeFocus')
+}
+
+/* ---------- Habit Tracker (#/habits) ---------- */
+
+const renderHabitCard = (habit) => {
+  const stats = computeHabitStats(habit)
+  const last7 = getLastNDaysKeys(7)
+  const checkinSet = new Set(habit.checkins || [])
+  const color = escapeHtml(habit.color)
+
+  const dayButtons = last7.map((dateKey) => {
+    const checked = checkinSet.has(dateKey)
+    const dayShort = formatDate(dateKey, { weekday: 'short' })
+    const dayNum = parseDateKey(dateKey).getDate()
+    return `<button type="button" class="habit-day-btn${checked ? ' checked' : ''}" style="--habit-color:${color}" data-action="toggle-habit-day" data-id="${habit.id}" data-date="${dateKey}" aria-label="${escapeHtml(t('toggleHabitDayAria', { name: habit.name, date: dateKey }))}" aria-pressed="${checked}">
+      <span>${escapeHtml(dayShort)}</span>
+      <strong>${checked ? '✓' : dayNum}</strong>
+    </button>`
+  }).join('')
+
+  return `<article class="habit-card reveal">
+    <div class="habit-top">
+      <div class="habit-icon" style="background:color-mix(in srgb, ${color} 15%, var(--surface));color:${color}">${escapeHtml(habit.icon)}</div>
+      <div class="habit-info">
+        <h3>${escapeHtml(habit.name)}</h3>
+        <small>${escapeHtml(t('habitBestStreak', { count: stats.bestStreak, week: stats.doneLast7, target: habit.targetPerWeek }))}</small>
+      </div>
+      <span class="pill pill-medium">${escapeHtml(t('habitStreakBadge', { count: stats.currentStreak }))}</span>
+    </div>
+    <div class="habit-week">${dayButtons}</div>
+    <div class="subject-actions">
+      <a class="btn btn-secondary btn-small" href="#/habits/${habit.id}/edit">${escapeHtml(t('editBtn'))}</a>
+      <button class="icon-action delete" type="button" data-action="delete-habit" data-id="${habit.id}" style="margin-inline-start:auto" title="${escapeHtml(t('deleteTask'))}" aria-label="${escapeHtml(t('deleteSubjectAria', { name: habit.name }))}" data-confirm="${escapeHtml(t('confirmDeleteHabit'))}">×</button>
+    </div>
+  </article>`
+}
+
+const renderHabitsPage = (user) => {
+  const habits = getHabits(user.id)
+  const statsList = habits.map(computeHabitStats)
+  const doneTodayCount = statsList.filter((item) => item.doneToday).length
+  const longestStreak = statsList.reduce((max, item) => Math.max(max, item.bestStreak), 0)
+
+  const summaryHtml = `<section class="stats-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+    <article class="stat-card reveal"><div class="stat-top">${escapeHtml(t('habitStatActive'))} <span class="stat-icon">✦</span></div><div class="stat-value">${habits.length}</div></article>
+    <article class="stat-card reveal"><div class="stat-top">${escapeHtml(t('habitStatDoneToday'))} <span class="stat-icon">✓</span></div><div class="stat-value">${doneTodayCount}/${habits.length}</div></article>
+    <article class="stat-card reveal"><div class="stat-top">${escapeHtml(t('habitStatBestStreak'))} <span class="stat-icon">🔥</span></div><div class="stat-value">${escapeHtml(t('daysUnit', { count: longestStreak }))}</div></article>
+  </section>`
+
+  const body = habits.length === 0
+    ? `<section class="panel empty-state reveal"><div class="empty-illustration">🔥</div><h3>${escapeHtml(t('emptyHabitsTitle'))}</h3><p>${escapeHtml(t('emptyHabitsText'))}</p><a class="btn btn-primary" href="#/habits/new">＋ ${escapeHtml(t('addHabitBtn'))}</a></section>`
+    : `<section class="habit-grid">${habits.map(renderHabitCard).join('')}</section>`
+
+  return `
+${renderPageHeading({ eyebrow: escapeHtml(t('habitsEyebrow')), title: escapeHtml(t('habitsTitle')), text: escapeHtml(t('habitsSubtitle')), action: `<a class="btn btn-primary" href="#/habits/new">＋ ${escapeHtml(t('addHabitBtn'))}</a>` })}
+${summaryHtml}
+${body}`
+}
+
+const renderHabitForm = (habit) => {
+  const values = habit || { name: '', icon: '📚', color: SUBJECT_DEFAULT_COLOR, targetPerWeek: 7 }
+  const targetOptions = [1, 2, 3, 4, 5, 6, 7]
+    .map((num) => `<option value="${num}"${Number(values.targetPerWeek) === num ? ' selected' : ''}>${escapeHtml(t('targetDaysUnit', { days: num }))}</option>`).join('')
+
+  return `
+${renderPageHeading({ eyebrow: escapeHtml(t('habitsEyebrow')), title: escapeHtml(habit ? t('editHabitHeading') : t('createHabitHeading')), text: escapeHtml(t('habitFormSubtitle')), action: `<a class="btn btn-secondary" href="#/habits">${backArrow()} ${escapeHtml(t('backToHabits'))}</a>`, reveal: false })}
+<section class="panel form-panel">
+  <div data-form-errors></div>
+  <form data-form="habit" data-id="${habit ? habit.id : ''}" novalidate>
+    <div class="form-grid">
+      <div class="form-field full"><label for="habit_name">${escapeHtml(t('labelHabitName'))}</label><input id="habit_name" name="habit_name" maxlength="80" placeholder="${escapeHtml(t('placeholderHabitName'))}" value="${escapeHtml(values.name)}" required></div>
+      <div class="form-field"><label for="habit_icon">${escapeHtml(t('labelHabitIcon'))}</label><input id="habit_icon" name="habit_icon" maxlength="4" value="${escapeHtml(values.icon)}"></div>
+      <div class="form-field"><label for="habit_target">${escapeHtml(t('labelHabitTarget'))}</label><select id="habit_target" name="habit_target">${targetOptions}</select></div>
+      <div class="form-field"><label for="habit_color">${escapeHtml(t('labelSubjectColor'))}</label><input id="habit_color" name="habit_color" type="color" value="${escapeHtml(values.color)}" style="padding:5px;max-width:100px"></div>
+    </div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">${escapeHtml(habit ? t('saveChanges') : t('addHabitBtn'))}</button><a class="btn btn-secondary" href="#/habits">${escapeHtml(t('cancel'))}</a></div>
   </form>
 </section>`
 }
@@ -275,6 +730,7 @@ const renderSubjectCard = (user, subject) => {
   const count = subjectTasks.length
   const done = subjectTasks.filter((task) => task.status === 'completed').length
   const percent = count ? Math.round(done / count * 100) : 0
+  const focusMin = getSubjectFocusMinutes(user.id, subject.id)
   const color = escapeHtml(subject.color)
 
   return `<article class="subject-card reveal">
@@ -282,7 +738,7 @@ const renderSubjectCard = (user, subject) => {
     <h3>${escapeHtml(subject.name)}</h3>
     <p>${escapeHtml(subject.description || t('defaultSubjectDesc'))}</p>
     <div class="progress-line"><span data-progress="${percent}" style="background:${color}"></span></div>
-    <div class="subject-stats"><span>${escapeHtml(t('subjectDoneStats', { done, count }))}</span><strong>${percent}%</strong></div>
+    <div class="subject-stats"><span>${escapeHtml(t('subjectDoneStats', { done, count }))}${focusMin > 0 ? ` · ${escapeHtml(t('subjectFocusStats', { minutes: focusMin }))}` : ''}</span><strong>${percent}%</strong></div>
     <div class="subject-actions">
       <a class="btn btn-secondary btn-small" href="#/tasks?subject_id=${subject.id}">${escapeHtml(t('viewTasksBtn'))}</a>
       <a class="btn btn-secondary btn-small" href="#/subjects/${subject.id}/edit">${escapeHtml(t('editBtn'))}</a>
@@ -332,7 +788,8 @@ const shiftMonth = (date, offset) => new Date(date.getFullYear(), date.getMonth(
 
 const renderCalendarTask = (task) => {
   const classes = ['calendar-task', task.status === 'completed' ? 'completed' : '', task.priority === 'high' ? 'high' : ''].filter(Boolean).join(' ')
-  return `<a class="${classes}" href="#/tasks/${task.id}/edit" title="${escapeHtml(task.title)}">${escapeHtml(task.title)}</a>`
+  const prefix = `${task.pinned ? '📌 ' : ''}${task.repeat && task.repeat !== 'none' ? '↻ ' : ''}`
+  return `<a class="${classes}" href="#/tasks/${task.id}/edit" title="${escapeHtml(task.title)}">${prefix}${escapeHtml(task.title)}</a>`
 }
 
 const renderCalendar = (user, monthKey) => {
@@ -344,7 +801,7 @@ const renderCalendar = (user, monthKey) => {
 
   const tasksByDate = getTasks(user.id)
     .filter((task) => task.dueDate)
-    .sort(compareByDueThenPriority)
+    .sort(compareByPinDuePriority)
     .reduce((groups, task) => {
       groups[task.dueDate] = [...(groups[task.dueDate] || []), task]
       return groups
@@ -379,6 +836,7 @@ const renderDataPage = (user, isSyncBusy = false) => {
   const gistConfig = loadGistConfig()
   const subjectsCount = getSubjects(user.id).length
   const tasksCount = getTasks(user.id).length
+  const habitsCount = getHabits(user.id).length
   const isConnected = Boolean(gistConfig.token)
   const importMode = getPreferredImportMode()
   const statusPill = isConnected
@@ -438,7 +896,7 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('dataEyebrow')), title: escapeHtml(t
   <div>
     <section class="panel reveal">
       ${renderPanelHeader({ title: escapeHtml(t('backupPanelTitle')), subtitle: escapeHtml(t('backupPanelSub')) })}
-      <p style="color:var(--muted);font-size:12px;margin:0 0 14px">${escapeHtml(t('summaryCounts', { subjects: subjectsCount, tasks: tasksCount }))}</p>
+      <p style="color:var(--muted);font-size:12px;margin:0 0 14px">${escapeHtml(t('summaryCounts', { subjects: subjectsCount, tasks: tasksCount, habits: habitsCount }))}</p>
       <div class="form-field">
         <label for="import_mode">${escapeHtml(t('importModeLabel'))}</label>
         <select id="import_mode" name="import_mode" data-import-mode>
