@@ -541,7 +541,7 @@ const sanitizeTaskRecord = (raw, userId, validSubjectIds, fallbackId) => {
     pinned: Boolean(raw.pinned),
     tags: normalizeTagList(raw.tags),
     repeat: VALID_REPEATS.includes(raw.repeat) ? raw.repeat : 'none',
-    subtasks: Array.isArray(raw.subtasks) ? raw.subtasks : [],
+    subtasks: coerceToArray(raw.subtasks),
     focusMinutes: Math.max(0, Number(raw.focusMinutes) || 0),
     remindedAt: typeof raw.remindedAt === 'string' ? raw.remindedAt : null,
     completedAt: status === 'completed' ? (typeof raw.completedAt === 'string' ? raw.completedAt : stamp) : null,
@@ -555,9 +555,8 @@ const sanitizeHabitRecord = (raw, userId, fallbackId) => {
   const name = String(raw.name ?? '').trim().slice(0, 80)
   if (name.length < 1) return null
   const color = /^#[0-9a-fA-F]{6}$/.test(String(raw.color ?? '')) ? String(raw.color) : DEFAULT_SUBJECT_COLOR
-  const checkins = Array.isArray(raw.checkins)
-    ? [...new Set(raw.checkins.filter((d) => typeof d === 'string' && isValidDateKey(d)))].sort()
-    : []
+  const rawCheckins = coerceToArray(raw.checkins)
+  const checkins = [...new Set(rawCheckins.filter((d) => typeof d === 'string' && isValidDateKey(d)))].sort()
   const stamp = nowIso()
   return {
     id: Number(raw.id) > 0 ? Number(raw.id) : fallbackId,
@@ -590,15 +589,33 @@ const sanitizeFocusSessionRecord = (raw, userId, fallbackId) => {
   }
 }
 
-const normalizeBackupPayload = (payload, targetUserId) => {
-  if (!payload || typeof payload !== 'object') return null
+const coerceToArray = (value) => {
+  if (Array.isArray(value)) return value
+  if (value && typeof value === 'object') return Object.values(value)
+  return []
+}
+
+const normalizeBackupPayload = (rawPayload, targetUserId) => {
+  if (!rawPayload || typeof rawPayload !== 'object') return null
+  let payload = rawPayload
+  if (typeof rawPayload.payloadJson === 'string') {
+    try { payload = JSON.parse(rawPayload.payloadJson) } catch (_) { return null }
+  }
   const source = payload.data && typeof payload.data === 'object' ? payload.data : payload
-  if (!Array.isArray(source.subjects) || !Array.isArray(source.tasks)) return null
+  if (!source || typeof source !== 'object') return null
+
+  const looksLikeStudyFlow =
+    payload.app === 'studyflow' ||
+    typeof payload.version === 'number' ||
+    Array.isArray(source.subjects) ||
+    Array.isArray(source.tasks) ||
+    Boolean(source.profile && typeof source.profile === 'object')
+  if (!looksLikeStudyFlow) return null
 
   let seq = 1
   const usedSubjectIds = new Set()
   const subjects = []
-  source.subjects.forEach((item) => {
+  coerceToArray(source.subjects).forEach((item) => {
     const clean = sanitizeSubjectRecord(item, targetUserId, seq++)
     if (!clean) return
     while (usedSubjectIds.has(clean.id)) clean.id = seq++
@@ -608,7 +625,7 @@ const normalizeBackupPayload = (payload, targetUserId) => {
 
   const usedTaskIds = new Set()
   const tasks = []
-  source.tasks.forEach((item) => {
+  coerceToArray(source.tasks).forEach((item) => {
     const clean = sanitizeTaskRecord(item, targetUserId, usedSubjectIds, seq++)
     if (!clean) return
     while (usedTaskIds.has(clean.id)) clean.id = seq++
@@ -618,7 +635,7 @@ const normalizeBackupPayload = (payload, targetUserId) => {
 
   const usedHabitIds = new Set()
   const habits = []
-  ;(Array.isArray(source.habits) ? source.habits : []).forEach((item) => {
+  coerceToArray(source.habits).forEach((item) => {
     const clean = sanitizeHabitRecord(item, targetUserId, seq++)
     if (!clean) return
     while (usedHabitIds.has(clean.id)) clean.id = seq++
@@ -628,7 +645,7 @@ const normalizeBackupPayload = (payload, targetUserId) => {
 
   const usedSessionIds = new Set()
   const focusSessions = []
-  ;(Array.isArray(source.focusSessions) ? source.focusSessions : []).forEach((item) => {
+  coerceToArray(source.focusSessions).forEach((item) => {
     const clean = sanitizeFocusSessionRecord(item, targetUserId, seq++)
     if (!clean) return
     while (usedSessionIds.has(clean.id)) clean.id = seq++

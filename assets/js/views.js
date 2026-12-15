@@ -78,9 +78,11 @@ const renderInlineSubtasks = (task) => {
 
 const getSyncBadgeMeta = () => {
   const status = firebaseLiveState.status
-  if (status === 'live') return { label: t('syncBadgeLive'), css: 'is-live' }
-  if (status === 'syncing' || status === 'connecting') return { label: t('syncBadgeSyncing'), css: '' }
-  if (status === 'offline') return { label: t('syncBadgeOffline'), css: '' }
+  const tag = getShortRoomTag()
+  const suffix = tag ? ` · ${tag}` : ''
+  if (status === 'live') return { label: `${t('syncBadgeLive')}${suffix}`, css: 'is-live' }
+  if (status === 'syncing' || status === 'connecting') return { label: `${t('syncBadgeSyncing')}${suffix}`, css: '' }
+  if (status === 'offline') return { label: `${t('syncBadgeOffline')}${suffix}`, css: '' }
   if (status === 'rules_blocked') return { label: t('syncBadgeRules'), css: 'is-warn' }
   if (status === 'error') return { label: t('syncBadgeError'), css: 'is-warn' }
   return { label: t('syncBadgeOff'), css: '' }
@@ -120,7 +122,7 @@ const renderShell = ({ user, pageTitle, activePage, flashes, content }) => {
       </div>
       <div class="user-card">
         <span class="avatar">${userInitials}</span>
-        <span class="user-meta"><strong>${escapeHtml(shownName)}</strong><small>${escapeHtml(t('savedOnDevice'))}</small></span>
+        <span class="user-meta"><strong>${escapeHtml(shownName)}</strong><small data-sidebar-sync-sub>${escapeHtml(getShortRoomTag() ? t('syncedRoomSub', { room: getShortRoomTag() }) : t('savedOnDevice'))}</small></span>
       </div>
     </div>
   </aside>
@@ -891,7 +893,10 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('dataEyebrow')), title: escapeHtml(t
         <div class="form-grid">
           <div class="form-field full">
             <label for="sync_code">${escapeHtml(t('labelSyncCode'))}</label>
-            <input id="sync_code" name="sync_code" type="password" dir="ltr" autocomplete="current-password" placeholder="${escapeHtml(t('placeholderSyncCode'))}" value="${escapeHtml(fbConfig.syncCode)}" required>
+            <div style="display:flex;gap:8px">
+              <input id="sync_code" name="sync_code" type="password" dir="ltr" autocomplete="current-password" placeholder="${escapeHtml(t('placeholderSyncCode'))}" value="${escapeHtml(fbConfig.syncCode)}" required>
+              <button class="btn btn-secondary" type="button" data-action="toggle-sync-code-vis" aria-label="${escapeHtml(t('showHideCodeAria'))}" title="${escapeHtml(t('showHideCodeAria'))}">👁</button>
+            </div>
             <span class="form-help">${escapeHtml(t('helpSyncCode'))}</span>
           </div>
           <div class="form-field full">

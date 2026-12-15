@@ -1,6 +1,8 @@
-// JSON backup download/upload & Real-Time Firebase Live Sync (EventSource SSE + REST + Offline Queue)
+// Database-First Real-Time Firebase Sync (Official WebSocket SDK + 4s Heartbeat + Offline Queue)
+// Immune to device clock skew, empty-array stripping, and mobile keyboard auto-capitalization.
 
 const DEFAULT_FIREBASE_DB_URL = 'https://study-flow-3c2ae-default-rtdb.firebaseio.com'
+const PUBLIC_WEB_APP_URL = 'https://mahmoudelbaz89.github.io/tasks/'
 const FIREBASE_CONFIG_KEY = 'studyflow-firebase-config'
 const IMPORT_MODE_KEY = 'studyflow-import-mode'
 const CURRENT_DEVICE_ID = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
@@ -16,15 +18,18 @@ const FIREBASE_RULES_SNIPPET = `{
   }
 }`
 
+const normalizeSyncCode = (code) => String(code || '').trim().replace(/\s+/g, ' ').toLowerCase()
+
+const normalizeDbUrl = (url) => String(url || DEFAULT_FIREBASE_DB_URL).trim().replace(/\/+$/, '')
+
 const createDefaultFirebaseConfig = () => ({
   dbUrl: DEFAULT_FIREBASE_DB_URL,
   syncCode: '',
   roomId: '',
+  lastChangeId: '',
   lastSyncedAt: '',
   pendingPush: false
 })
-
-const normalizeDbUrl = (url) => String(url || DEFAULT_FIREBASE_DB_URL).trim().replace(/\/+$/, '')
 
 const loadFirebaseConfig = () => {
   try {
@@ -34,6 +39,7 @@ const loadFirebaseConfig = () => {
     return {
       ...createDefaultFirebaseConfig(),
       ...parsed,
+      syncCode: normalizeSyncCode(parsed.syncCode),
       dbUrl: normalizeDbUrl(parsed.dbUrl || DEFAULT_FIREBASE_DB_URL)
     }
   } catch (_) {
@@ -42,16 +48,17 @@ const loadFirebaseConfig = () => {
 }
 
 const saveFirebaseConfig = (partial) => {
-  const updated = { ...loadFirebaseConfig(), ...partial }
+  const current = loadFirebaseConfig()
+  const updated = { ...current, ...partial }
+  updated.syncCode = normalizeSyncCode(updated.syncCode)
   updated.dbUrl = normalizeDbUrl(updated.dbUrl)
   localStorage.setItem(FIREBASE_CONFIG_KEY, JSON.stringify(updated))
   return updated
 }
 
-const clearFirebaseConfig = () => {
-  closeFirebaseStream()
-  localStorage.removeItem(FIREBASE_CONFIG_KEY)
-  setSyncStatus('disconnected', '')
+const getShortRoomTag = () => {
+  const roomId = loadFirebaseConfig().roomId || ''
+  return roomId.length >= 4 ? `#${roomId.slice(0, 4).toUpperCase()}` : ''
 }
 
 const getPreferredImportMode = () => localStorage.getItem(IMPORT_MODE_KEY) === 'replace' ? 'replace' : 'merge'
@@ -83,7 +90,7 @@ const readJsonBackupFile = async (file, mode) => {
   return importBackupPayload(parsed, mode)
 }
 
-/* ---------- Live Sync Status & Listeners ---------- */
+/* ---------- Live Sync Status & Watchers ---------- */
 
 const firebaseLiveState = {
   status: 'disconnected', // 'disconnected' | 'connecting' | 'live' | 'syncing' | 'offline' | 'rules_blocked' | 'error'
@@ -92,10 +99,13 @@ const firebaseLiveState = {
 
 let statusChangeCallback = null
 let remoteDataAppliedCallback = null
+let activeRealtimeUnsub = null
 let activeEventSource = null
+let heartbeatTimer = null
 let pushDebounceTimer = null
-let reconnectTimer = null
 let isApplyingRemote = false
+let isPushingNow = false
+const ownChangeIds = new Set()
 
 const onFirebaseStatusChange = (callback) => {
   statusChangeCallback = callback
@@ -112,47 +122,57 @@ const setSyncStatus = (status, detail = '') => {
 }
 
 const getRoomEndpoint = (config) => `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}.json`
+const getChangeIdEndpoint = (config) => `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}/changeId.json`
 
-const deriveRoomId = async (syncCode) => sha256Hex(`studyflow-room-v2:${syncCode.trim()}`)
+const deriveRoomId = async (syncCode) => sha256Hex(`studyflow-room-v2:${normalizeSyncCode(syncCode)}`)
 
-/* ---------- Push & Pull Operations ---------- */
+const generateChangeId = () => `chg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`
 
-const buildCloudEnvelope = () => {
-  const updatedAt = getDbUpdatedAt() || nowIso()
+/* ---------- Applying Database State (Zero Wall-Clock Rejections!) ---------- */
+
+const buildCloudEnvelope = (changeId) => {
+  const backup = exportBackupPayload()
   return {
     version: 2,
     app: 'studyflow',
+    changeId,
     deviceId: CURRENT_DEVICE_ID,
-    updatedAt,
-    exportedAt: updatedAt,
-    data: exportBackupPayload().data
+    updatedAt: nowIso(),
+    payloadJson: JSON.stringify(backup)
   }
 }
 
-const applyRemoteEnvelope = (envelope) => {
-  if (!envelope || typeof envelope !== 'object' || !envelope.data) return false
-  const remoteUpdatedAt = envelope.updatedAt || envelope.exportedAt || ''
-  const localUpdatedAt = getDbUpdatedAt()
+const applyRemoteEnvelope = (envelope, { force = false, mode = 'replace' } = {}) => {
+  if (!envelope || typeof envelope !== 'object') return false
+  const remoteChangeId = envelope.changeId || ''
 
-  if (envelope.deviceId === CURRENT_DEVICE_ID) return false
-  if (localUpdatedAt && remoteUpdatedAt && remoteUpdatedAt <= localUpdatedAt && hasAnyWorkspaceItems()) {
-    return false
+  if (!force) {
+    if (remoteChangeId && ownChangeIds.has(remoteChangeId)) return false
+    if (!remoteChangeId && envelope.deviceId === CURRENT_DEVICE_ID) return false
+    const lastApplied = loadFirebaseConfig().lastChangeId
+    if (remoteChangeId && remoteChangeId === lastApplied) return false
   }
 
   isApplyingRemote = true
   try {
-    const result = importBackupPayload(envelope, 'replace', {
+    const result = importBackupPayload(envelope, mode, {
       silent: true,
-      remoteUpdatedAt: remoteUpdatedAt || nowIso()
+      remoteUpdatedAt: envelope.updatedAt || nowIso()
     })
     if (!result.ok) return false
-    saveFirebaseConfig({ lastSyncedAt: nowIso(), pendingPush: false })
+    saveFirebaseConfig({
+      lastChangeId: remoteChangeId || generateChangeId(),
+      lastSyncedAt: nowIso(),
+      pendingPush: false
+    })
     if (remoteDataAppliedCallback) remoteDataAppliedCallback(result)
     return true
   } finally {
     isApplyingRemote = false
   }
 }
+
+/* ---------- Push & Pull via REST + WebSocket ---------- */
 
 const pushToFirebaseNow = async () => {
   const config = loadFirebaseConfig()
@@ -163,12 +183,17 @@ const pushToFirebaseNow = async () => {
     return false
   }
 
+  const changeId = generateChangeId()
+  ownChangeIds.add(changeId)
+  isPushingNow = true
   setSyncStatus('syncing')
+
   try {
+    const envelope = buildCloudEnvelope(changeId)
     const response = await fetch(getRoomEndpoint(config), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(buildCloudEnvelope())
+      body: JSON.stringify(envelope)
     })
     if (response.status === 401 || response.status === 403) {
       setSyncStatus('rules_blocked')
@@ -178,84 +203,25 @@ const pushToFirebaseNow = async () => {
       setSyncStatus('error', `HTTP ${response.status}`)
       return false
     }
-    saveFirebaseConfig({ lastSyncedAt: nowIso(), pendingPush: false })
+    saveFirebaseConfig({
+      lastChangeId: changeId,
+      lastSyncedAt: nowIso(),
+      pendingPush: false
+    })
     setSyncStatus('live')
     return true
   } catch (err) {
     saveFirebaseConfig({ pendingPush: true })
     setSyncStatus(navigator.onLine ? 'error' : 'offline', err?.message || '')
     return false
+  } finally {
+    isPushingNow = false
   }
 }
 
-/* ---------- Live Server-Sent Events (EventSource) Stream ---------- */
-
-const closeFirebaseStream = () => {
-  if (reconnectTimer) {
-    clearTimeout(reconnectTimer)
-    reconnectTimer = null
-  }
-  if (activeEventSource) {
-    try { activeEventSource.close() } catch (_) {}
-    activeEventSource = null
-  }
-}
-
-const openFirebaseStream = (config) => {
-  closeFirebaseStream()
-  if (!config.roomId || typeof EventSource === 'undefined') return
-
-  try {
-    const es = new EventSource(getRoomEndpoint(config))
-    activeEventSource = es
-
-    es.addEventListener('open', () => {
-      setSyncStatus('live')
-    })
-
-    es.addEventListener('put', (event) => {
-      try {
-        const packet = JSON.parse(event.data)
-        if (!packet) return
-        if (packet.path === '/' && packet.data) {
-          applyRemoteEnvelope(packet.data)
-        } else if (packet.path && packet.path !== '/') {
-          // Sub-path update: pull full snapshot cleanly
-          pullFromFirebaseOnce()
-        }
-        setSyncStatus('live')
-      } catch (_) {}
-    })
-
-    es.addEventListener('auth_revoked', () => {
-      setSyncStatus('rules_blocked')
-      closeFirebaseStream()
-    })
-
-    es.addEventListener('cancel', () => {
-      setSyncStatus('rules_blocked')
-      closeFirebaseStream()
-    })
-
-    es.onerror = () => {
-      if (!navigator.onLine) {
-        setSyncStatus('offline')
-        return
-      }
-      // Schedule gentle reconnect & state verification
-      closeFirebaseStream()
-      reconnectTimer = setTimeout(() => {
-        const latest = loadFirebaseConfig()
-        if (latest.roomId) startFirebaseLiveSync()
-      }, 4000)
-    }
-  } catch (_) {}
-}
-
-const pullFromFirebaseOnce = async () => {
-  const config = loadFirebaseConfig()
-  if (!config.roomId) return { ok: false, reason: 'not_configured' }
-  const response = await fetch(getRoomEndpoint(config), { cache: 'no-store' })
+const fetchRoomSnapshot = async (config) => {
+  const sep = getRoomEndpoint(config).includes('?') ? '&' : '?'
+  const response = await fetch(`${getRoomEndpoint(config)}${sep}t=${Date.now()}`, { cache: 'no-store' })
   if (response.status === 401 || response.status === 403) {
     setSyncStatus('rules_blocked')
     return { ok: false, reason: 'rules_blocked' }
@@ -268,12 +234,122 @@ const pullFromFirebaseOnce = async () => {
   return { ok: true, remote }
 }
 
-const startFirebaseLiveSync = async () => {
+/* ---------- Official Firebase WebSocket Listener + SSE + 4s Heartbeat ---------- */
+
+let firebaseSdkApps = {}
+
+const getFirebaseSdkDb = (dbUrl) => {
+  if (typeof window === 'undefined' || !window.firebase?.initializeApp || !window.firebase?.database) {
+    return null
+  }
+  const cleanUrl = normalizeDbUrl(dbUrl)
+  if (!firebaseSdkApps[cleanUrl]) {
+    const match = cleanUrl.match(/^https:\/\/([^.]+)\./)
+    const projectId = (match ? match[1] : 'studyflow-rtdb').replace(/-default-rtdb$/, '')
+    const appName = `sf_${Object.keys(firebaseSdkApps).length + 1}`
+    firebaseSdkApps[cleanUrl] = window.firebase.initializeApp({ databaseURL: cleanUrl, projectId }, appName)
+  }
+  return firebaseSdkApps[cleanUrl].database()
+}
+
+const closeFirebaseListeners = () => {
+  if (activeRealtimeUnsub) {
+    try { activeRealtimeUnsub() } catch (_) {}
+    activeRealtimeUnsub = null
+  }
+  if (activeEventSource) {
+    try { activeEventSource.close() } catch (_) {}
+    activeEventSource = null
+  }
+  if (heartbeatTimer) {
+    clearInterval(heartbeatTimer)
+    heartbeatTimer = null
+  }
+}
+
+const clearFirebaseConfig = () => {
+  closeFirebaseListeners()
+  localStorage.removeItem(FIREBASE_CONFIG_KEY)
+  setSyncStatus('disconnected', '')
+}
+
+const checkRemoteChangeHeartbeat = async () => {
+  if (isPushingNow || isApplyingRemote || !navigator.onLine) return
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
   const config = loadFirebaseConfig()
-  if (!config.syncCode || !config.roomId) {
+  if (!config.roomId) return
+
+  try {
+    const res = await fetch(`${getChangeIdEndpoint(config)}?t=${Date.now()}`, { cache: 'no-store' })
+    if (!res.ok) return
+    const remoteChangeId = await res.json()
+    if (!remoteChangeId || ownChangeIds.has(remoteChangeId) || remoteChangeId === config.lastChangeId) {
+      return
+    }
+    const check = await fetchRoomSnapshot(config)
+    if (check.ok && check.remote) {
+      applyRemoteEnvelope(check.remote, { force: true, mode: 'replace' })
+      setSyncStatus('live')
+    }
+  } catch (_) {}
+}
+
+const attachLiveListeners = (config) => {
+  closeFirebaseListeners()
+  if (!config.roomId) return
+
+  // 1. Primary: Official Firebase WebSocket SDK (wss://)
+  const sdkDb = getFirebaseSdkDb(config.dbUrl)
+  if (sdkDb) {
+    const roomRef = sdkDb.ref(`rooms/${config.roomId}`)
+    const onValue = (snapshot) => {
+      const val = snapshot.val()
+      if (val) applyRemoteEnvelope(val)
+      setSyncStatus('live')
+    }
+    roomRef.on('value', onValue, (err) => {
+      if (String(err?.code || '').toLowerCase().includes('permission')) {
+        setSyncStatus('rules_blocked')
+      }
+    })
+    activeRealtimeUnsub = () => roomRef.off('value', onValue)
+  } else if (typeof EventSource !== 'undefined') {
+    // 2. Fallback: Native EventSource SSE
+    try {
+      const es = new EventSource(getRoomEndpoint(config))
+      activeEventSource = es
+      es.addEventListener('open', () => setSyncStatus('live'))
+      es.addEventListener('put', (event) => {
+        try {
+          const packet = JSON.parse(event.data)
+          if (packet?.path === '/' && packet.data) applyRemoteEnvelope(packet.data)
+          else if (packet?.path && packet.path !== '/') checkRemoteChangeHeartbeat()
+          setSyncStatus('live')
+        } catch (_) {}
+      })
+    } catch (_) {}
+  }
+
+  // 3. Universal safety net: 4-second lightweight changeId check (24 bytes) for mobile networks
+  heartbeatTimer = setInterval(checkRemoteChangeHeartbeat, 4000)
+}
+
+/* ---------- Boot Sync, Initial Connect & Manual Pull ---------- */
+
+const startFirebaseLiveSync = async ({ mergeOnFirstLink = false } = {}) => {
+  const config = loadFirebaseConfig()
+  if (!config.syncCode) {
     setSyncStatus('disconnected')
     return { ok: false, reason: 'not_configured' }
   }
+
+  // Always ensure roomId matches normalized lowercase syncCode
+  const expectedRoomId = await deriveRoomId(config.syncCode)
+  if (config.roomId !== expectedRoomId) {
+    saveFirebaseConfig({ roomId: expectedRoomId, lastChangeId: '' })
+  }
+  const activeConfig = loadFirebaseConfig()
+
   if (!navigator.onLine) {
     setSyncStatus('offline')
     return { ok: false, reason: 'offline' }
@@ -281,26 +357,27 @@ const startFirebaseLiveSync = async () => {
 
   setSyncStatus('connecting')
   try {
-    const check = await pullFromFirebaseOnce()
+    const check = await fetchRoomSnapshot(activeConfig)
     if (!check.ok) return check
 
     const remote = check.remote
     if (!remote) {
       await pushToFirebaseNow()
+    } else if (mergeOnFirstLink && hasAnyWorkspaceItems()) {
+      // First time linking a device that already has local tasks: merge both and push unified state!
+      applyRemoteEnvelope(remote, { force: true, mode: 'merge' })
+      await pushToFirebaseNow()
+    } else if (activeConfig.pendingPush) {
+      // Device edited while offline: merge with remote then push
+      applyRemoteEnvelope(remote, { force: true, mode: 'merge' })
+      await pushToFirebaseNow()
     } else {
-      const remoteTime = remote.updatedAt || remote.exportedAt || ''
-      const localTime = getDbUpdatedAt()
-      if (!hasAnyWorkspaceItems() || (remoteTime && (!localTime || remoteTime > localTime))) {
-        applyRemoteEnvelope(remote)
-      } else if (config.pendingPush || (localTime && remoteTime && localTime > remoteTime)) {
-        await pushToFirebaseNow()
-      } else {
-        saveFirebaseConfig({ lastSyncedAt: nowIso() })
-      }
+      // Database is Source of Truth: pull remote state unconditionally!
+      applyRemoteEnvelope(remote, { force: true, mode: 'replace' })
     }
 
     setSyncStatus('live')
-    openFirebaseStream(loadFirebaseConfig())
+    attachLiveListeners(loadFirebaseConfig())
     return { ok: true }
   } catch (err) {
     setSyncStatus(navigator.onLine ? 'error' : 'offline', err?.message || '')
@@ -309,16 +386,32 @@ const startFirebaseLiveSync = async () => {
 }
 
 const connectFirebaseWithCode = async ({ syncCode, dbUrl }) => {
-  const cleanCode = String(syncCode || '').trim()
+  const cleanCode = normalizeSyncCode(syncCode)
   if (cleanCode.length < 4) return { ok: false, reason: 'short_code' }
   const roomId = await deriveRoomId(cleanCode)
   saveFirebaseConfig({
     dbUrl: normalizeDbUrl(dbUrl || DEFAULT_FIREBASE_DB_URL),
     syncCode: cleanCode,
     roomId,
+    lastChangeId: '',
     pendingPush: false
   })
-  return startFirebaseLiveSync()
+  return startFirebaseLiveSync({ mergeOnFirstLink: true })
+}
+
+const forcePullFromFirebase = async () => {
+  const config = loadFirebaseConfig()
+  if (!config.roomId) return { ok: false, reason: 'not_configured' }
+  setSyncStatus('syncing')
+  const check = await fetchRoomSnapshot(config)
+  if (!check.ok) return check
+  if (check.remote) {
+    applyRemoteEnvelope(check.remote, { force: true, mode: 'replace' })
+  } else {
+    await pushToFirebaseNow()
+  }
+  setSyncStatus('live')
+  return { ok: true }
 }
 
 /* ---------- Instant Pairing Link Helper ---------- */
@@ -330,7 +423,8 @@ const createPairingLink = () => {
     c: config.syncCode,
     u: config.dbUrl
   }))))
-  const baseUrl = location.href.split('#')[0]
+  const isLocalFile = location.protocol === 'file:'
+  const baseUrl = isLocalFile ? PUBLIC_WEB_APP_URL : location.href.split('#')[0]
   return `${baseUrl}#/data?pair=${encodeURIComponent(payload)}`
 }
 
@@ -339,7 +433,7 @@ const decodePairingParam = (encoded) => {
     const json = decodeURIComponent(escape(atob(encoded)))
     const parsed = JSON.parse(json)
     if (!parsed?.c || typeof parsed.c !== 'string') return null
-    return { syncCode: parsed.c, dbUrl: parsed.u || DEFAULT_FIREBASE_DB_URL }
+    return { syncCode: normalizeSyncCode(parsed.c), dbUrl: parsed.u || DEFAULT_FIREBASE_DB_URL }
   } catch (_) {
     return null
   }
@@ -354,26 +448,25 @@ const scheduleRealtimePush = () => {
   if (pushDebounceTimer) clearTimeout(pushDebounceTimer)
   pushDebounceTimer = setTimeout(() => {
     pushToFirebaseNow()
-  }, 220)
+  }, 180)
 }
 
 onDbSaved(scheduleRealtimePush)
 
 window.addEventListener('online', () => {
-  const config = loadFirebaseConfig()
-  if (config.roomId) startFirebaseLiveSync()
+  if (loadFirebaseConfig().syncCode) startFirebaseLiveSync()
 })
 
 window.addEventListener('offline', () => {
-  const config = loadFirebaseConfig()
-  if (config.roomId) setSyncStatus('offline')
+  if (loadFirebaseConfig().syncCode) setSyncStatus('offline')
+})
+
+window.addEventListener('focus', () => {
+  if (loadFirebaseConfig().roomId) checkRemoteChangeHeartbeat()
 })
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') {
-    const config = loadFirebaseConfig()
-    if (config.roomId && (!activeEventSource || firebaseLiveState.status !== 'live')) {
-      startFirebaseLiveSync()
-    }
+  if (document.visibilityState === 'visible' && loadFirebaseConfig().roomId) {
+    checkRemoteChangeHeartbeat()
   }
 })

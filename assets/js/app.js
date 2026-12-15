@@ -457,13 +457,20 @@ const handleCopyPairLink = async () => {
   showLiveToast('success', t('msgPairLinkCopied'))
 }
 
+const handleToggleSyncCodeVis = () => {
+  const input = document.getElementById('sync_code')
+  if (!input) return
+  input.type = input.type === 'password' ? 'text' : 'password'
+}
+
 const handleFirebaseSyncNow = async () => {
   if (isSyncBusy) return
   isSyncBusy = true
   renderRoute(true)
   try {
-    const outcome = await startFirebaseLiveSync()
-    if (outcome.reason === 'rules_blocked') flash('error', t('errRulesStillLocked'))
+    const outcome = await forcePullFromFirebase()
+    if (outcome.ok) flash('success', t('msgPulledFromDb'))
+    else if (outcome.reason === 'rules_blocked') flash('error', t('errRulesStillLocked'))
   } finally {
     isSyncBusy = false
     renderRoute(true)
@@ -688,6 +695,7 @@ const UI_ACTIONS = {
   'dismiss-toast': (element) => element.closest('.toast')?.remove(),
   'copy-firebase-rules': handleCopyFirebaseRules,
   'copy-pair-link': handleCopyPairLink,
+  'toggle-sync-code-vis': handleToggleSyncCodeVis,
   'firebase-sync-now': handleFirebaseSyncNow,
   'firebase-disconnect': handleFirebaseDisconnect,
   'export-json': handleExportJson,
@@ -832,6 +840,11 @@ onFirebaseStatusChange(() => {
     const meta = getSyncBadgeMeta()
     pill.textContent = meta.label
   }
+  const sideSub = document.querySelector('[data-sidebar-sync-sub]')
+  if (sideSub) {
+    const tag = getShortRoomTag()
+    sideSub.textContent = tag ? t('syncedRoomSub', { room: tag }) : t('savedOnDevice')
+  }
 })
 
 onFirebaseRemoteData(() => {
@@ -866,10 +879,10 @@ startReminderWatcher((dueTask) => {
 
 renderRoute()
 
-if (loadFirebaseConfig().roomId) {
+if (loadFirebaseConfig().syncCode) {
   startFirebaseLiveSync()
 }
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-  navigator.serviceWorker.register('sw.js').catch(() => {})
+  navigator.serviceWorker.register('sw.js?v=5').catch(() => {})
 }
