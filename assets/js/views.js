@@ -289,10 +289,10 @@ const renderTaskRow = (user, task) => {
       ${renderTagChips(task.tags)}
       ${renderInlineSubtasks(task)}
     </td>
-    <td>${escapeHtml(getSubjectName(user.id, task.subjectId) || '—')}</td>
-    <td>${task.dueDate ? escapeHtml(formatDate(task.dueDate, { month: 'short', day: 'numeric', year: 'numeric' })) : escapeHtml(t('noDeadline'))}${task.dueTime ? `<span class="table-sub">⏰ ${escapeHtml(task.dueTime)}</span>` : ''}${overdue ? `<span class="table-sub" style="color:var(--error)">${escapeHtml(t('statusOverdue'))}</span>` : ''}</td>
-    <td><span class="pill pill-${task.priority}">${escapeHtml(priorityLabel(task.priority))}</span></td>
-    <td><span class="pill ${statusInfo.css}">${escapeHtml(statusInfo.label)}</span></td>
+    <td data-label="${escapeHtml(t('colSubject'))}">${escapeHtml(getSubjectName(user.id, task.subjectId) || '—')}</td>
+    <td data-label="${escapeHtml(t('colDeadline'))}">${task.dueDate ? escapeHtml(formatDate(task.dueDate, { month: 'short', day: 'numeric', year: 'numeric' })) : escapeHtml(t('noDeadline'))}${task.dueTime ? `<span class="table-sub">⏰ ${escapeHtml(task.dueTime)}</span>` : ''}${overdue ? `<span class="table-sub" style="color:var(--error)">${escapeHtml(t('statusOverdue'))}</span>` : ''}</td>
+    <td data-label="${escapeHtml(t('colPriority'))}"><span class="pill pill-${task.priority}">${escapeHtml(priorityLabel(task.priority))}</span></td>
+    <td data-label="${escapeHtml(t('colStatus'))}"><span class="pill ${statusInfo.css}">${escapeHtml(statusInfo.label)}</span></td>
     <td><div class="table-actions">
       <button class="icon-action${task.pinned ? ' pinned' : ''}" type="button" data-action="pin-task" data-id="${task.id}" title="${escapeHtml(pinLabel)}" aria-label="${escapeHtml(pinLabel)}">📌</button>
       <button class="icon-action" type="button" data-action="focus-task" data-id="${task.id}" title="${escapeHtml(t('startFocusOnTask'))}" aria-label="${escapeHtml(t('startFocusOnTask'))}">🍅</button>
