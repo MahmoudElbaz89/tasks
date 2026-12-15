@@ -17,6 +17,8 @@ const createEmptyDb = () => ({
   habits: [],
   focusSessions: [],
   pomoSettings: { ...DEFAULT_POMO_SETTINGS },
+  customHabitSections: [],
+  dailyWakeLogs: {},
   nextId: 1,
   updatedAt: ''
 })
@@ -83,8 +85,10 @@ const loadDb = () => {
       pomoSettings: sanitizePomoSettings(saved.pomoSettings)
     }
     base.tasks = Array.isArray(base.tasks) ? base.tasks.map(ensureTaskDefaults) : []
-    base.habits = Array.isArray(base.habits) ? base.habits : []
+    base.habits = Array.isArray(base.habits) ? base.habits.map(ensureHabitDefaults) : []
     base.focusSessions = Array.isArray(base.focusSessions) ? base.focusSessions : []
+    base.customHabitSections = Array.isArray(base.customHabitSections) ? base.customHabitSections : []
+    base.dailyWakeLogs = base.dailyWakeLogs && typeof base.dailyWakeLogs === 'object' ? base.dailyWakeLogs : {}
     return base
   } catch (_) {
     return createEmptyDb()
@@ -343,37 +347,116 @@ const deleteTask = (userId, taskId) => {
   saveDb()
 }
 
-/* ---------- Habits & Streak Engine ---------- */
+/* ---------- Habits, Schedules, Sections, Logs & Wake-Up Engine ---------- */
+
+const VALID_HABIT_FREQ = ['daily', 'weekly', 'interval']
+const ALL_WEEK_DAYS = [0, 1, 2, 3, 4, 5, 6] // 0 = Mon .. 6 = Sun
+
+const getMondayDayIndex = (dateKey) => (parseDateKey(dateKey).getDay() + 6) % 7
+
+const normalizeHabitDays = (rawDays) => {
+  const list = coerceToArray(rawDays)
+    .map((d) => Number(d))
+    .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+  const unique = [...new Set(list)].sort((a, b) => a - b)
+  return unique.length > 0 ? unique : [...ALL_WEEK_DAYS]
+}
+
+const normalizeHabitReminders = (rawReminders) => {
+  const list = coerceToArray(rawReminders)
+    .map((item) => String(item || '').trim())
+    .filter((item) => isValidTimeKey(item))
+  return [...new Set(list)].sort()
+}
+
+const ensureHabitDefaults = (habit) => {
+  const freq = VALID_HABIT_FREQ.includes(habit?.frequencyType) ? habit.frequencyType : 'daily'
+  const rawGoalDays = habit?.goalDays
+  const goalDays = rawGoalDays === 'forever' || !rawGoalDays
+    ? 'forever'
+    : Math.max(1, Math.min(3650, Math.round(Number(rawGoalDays) || 30)))
+  const rawStart = typeof habit?.startDate === 'string' && isValidDateKey(habit.startDate)
+    ? habit.startDate
+    : (typeof habit?.createdAt === 'string' && isValidDateKey(habit.createdAt.slice(0, 10)) ? habit.createdAt.slice(0, 10) : todayKey())
+  const logs = habit?.logs && typeof habit.logs === 'object' ? habit.logs : {}
+
+  return {
+    ...habit,
+    icon: String(habit?.icon || '🔥').trim().slice(0, 4) || '🔥',
+    color: /^#[0-9a-fA-F]{6}$/.test(String(habit?.color || '')) ? habit.color : DEFAULT_SUBJECT_COLOR,
+    frequencyType: freq,
+    daysOfWeek: normalizeHabitDays(habit?.daysOfWeek),
+    targetPerWeek: Math.max(1, Math.min(7, Number(habit?.targetPerWeek) || 7)),
+    intervalDays: Math.max(2, Math.min(30, Number(habit?.intervalDays) || 2)),
+    goalType: habit?.goalType === 'amount' ? 'amount' : 'all',
+    goalAmount: Math.max(1, Math.min(9999, Number(habit?.goalAmount) || 1)),
+    goalUnit: String(habit?.goalUnit || '').trim().slice(0, 24),
+    startDate: rawStart,
+    goalDays,
+    section: String(habit?.section || 'others').trim().slice(0, 40) || 'others',
+    reminders: normalizeHabitReminders(habit?.reminders),
+    autoLogPopup: Boolean(habit?.autoLogPopup),
+    logs,
+    checkins: [...new Set(coerceToArray(habit?.checkins).filter((d) => typeof d === 'string' && isValidDateKey(d)))].sort()
+  }
+}
+
+const isHabitScheduledOnDate = (habit, dateKey = todayKey()) => {
+  const clean = ensureHabitDefaults(habit)
+  if (dateKey < clean.startDate) return false
+  if (clean.goalDays !== 'forever') {
+    const elapsed = daysBetween(clean.startDate, dateKey)
+    if (elapsed >= clean.goalDays) return false
+  }
+  if (clean.frequencyType === 'daily') {
+    return clean.daysOfWeek.includes(getMondayDayIndex(dateKey))
+  }
+  if (clean.frequencyType === 'interval') {
+    const diff = daysBetween(clean.startDate, dateKey)
+    return diff >= 0 && (diff % clean.intervalDays === 0)
+  }
+  return true
+}
+
+const getCustomHabitSections = () => Array.isArray(database.customHabitSections) ? database.customHabitSections : []
+
+const addCustomHabitSection = (name) => {
+  const clean = String(name || '').trim().slice(0, 32)
+  if (!clean) return ''
+  const builtIns = ['morning', 'afternoon', 'night', 'others']
+  if (builtIns.includes(clean.toLowerCase())) return clean.toLowerCase()
+  if (!Array.isArray(database.customHabitSections)) database.customHabitSections = []
+  const exists = database.customHabitSections.find((item) => item.toLowerCase() === clean.toLowerCase())
+  if (exists) return exists
+  database.customHabitSections.push(clean)
+  saveDb()
+  return clean
+}
 
 const getHabits = (userId) => database.habits.filter((habit) => habit.userId === userId)
 
 const getHabit = (userId, habitId) => database.habits.find((habit) => habit.userId === userId && habit.id === habitId) || null
 
-const saveHabit = (userId, habitId, { name, icon, color, targetPerWeek }) => {
-  const cleanColor = /^#[0-9a-fA-F]{6}$/.test(color) ? color : DEFAULT_SUBJECT_COLOR
-  const cleanTarget = Math.max(1, Math.min(7, Number(targetPerWeek) || 7))
-  const cleanIcon = String(icon || '🔥').trim().slice(0, 4) || '🔥'
+const saveHabit = (userId, habitId, fields) => {
   const existing = habitId ? getHabit(userId, habitId) : null
+  const stamp = nowIso()
+  const baseFields = ensureHabitDefaults({
+    ...(existing || {}),
+    ...fields,
+    name: String(fields.name || '').trim().slice(0, 80)
+  })
 
   if (existing) {
-    Object.assign(existing, {
-      name,
-      icon: cleanIcon,
-      color: cleanColor,
-      targetPerWeek: cleanTarget,
-      updatedAt: nowIso()
-    })
+    Object.assign(existing, baseFields, { id: existing.id, userId, updatedAt: stamp })
   } else {
     database.habits.push({
+      ...baseFields,
       id: takeNextId(),
       userId,
-      name,
-      icon: cleanIcon,
-      color: cleanColor,
-      targetPerWeek: cleanTarget,
       checkins: [],
-      createdAt: nowIso(),
-      updatedAt: nowIso()
+      logs: {},
+      createdAt: stamp,
+      updatedAt: stamp
     })
   }
   saveDb()
@@ -388,12 +471,47 @@ const toggleHabitCheckin = (userId, habitId, dateKey = todayKey()) => {
   const habit = getHabit(userId, habitId)
   if (!habit || !isValidDateKey(dateKey)) return null
   const set = new Set(habit.checkins || [])
-  if (set.has(dateKey)) set.delete(dateKey)
-  else set.add(dateKey)
+  const nowChecked = !set.has(dateKey)
+  if (nowChecked) set.add(dateKey)
+  else set.delete(dateKey)
   habit.checkins = [...set].sort()
   habit.updatedAt = nowIso()
   saveDb()
+  return { habit, checked: nowChecked }
+}
+
+const saveHabitLog = (userId, habitId, dateKey, note) => {
+  const habit = getHabit(userId, habitId)
+  if (!habit || !isValidDateKey(dateKey)) return null
+  if (!habit.logs || typeof habit.logs !== 'object') habit.logs = {}
+  const cleanNote = String(note || '').trim().slice(0, 300)
+  if (cleanNote) habit.logs[dateKey] = cleanNote
+  else delete habit.logs[dateKey]
+  habit.updatedAt = nowIso()
+  saveDb()
   return habit
+}
+
+const getWakeLog = (dateKey = todayKey()) => {
+  const logs = database.dailyWakeLogs || {}
+  return logs[dateKey] || { wakeTime: '', eveningNote: '' }
+}
+
+const recordWakeUpNow = (dateKey = todayKey()) => {
+  if (!database.dailyWakeLogs || typeof database.dailyWakeLogs !== 'object') database.dailyWakeLogs = {}
+  const existing = database.dailyWakeLogs[dateKey] || {}
+  const wakeTime = currentTimeHHMM()
+  database.dailyWakeLogs[dateKey] = { ...existing, wakeTime, wokenAt: nowIso() }
+  saveDb()
+  return database.dailyWakeLogs[dateKey]
+}
+
+const saveEveningNote = (dateKey, note) => {
+  if (!database.dailyWakeLogs || typeof database.dailyWakeLogs !== 'object') database.dailyWakeLogs = {}
+  const existing = database.dailyWakeLogs[dateKey] || {}
+  database.dailyWakeLogs[dateKey] = { ...existing, eveningNote: String(note || '').trim().slice(0, 1000) }
+  saveDb()
+  return database.dailyWakeLogs[dateKey]
 }
 
 const computeHabitStats = (habit) => {
@@ -554,21 +672,15 @@ const sanitizeHabitRecord = (raw, userId, fallbackId) => {
   if (!raw || typeof raw !== 'object') return null
   const name = String(raw.name ?? '').trim().slice(0, 80)
   if (name.length < 1) return null
-  const color = /^#[0-9a-fA-F]{6}$/.test(String(raw.color ?? '')) ? String(raw.color) : DEFAULT_SUBJECT_COLOR
-  const rawCheckins = coerceToArray(raw.checkins)
-  const checkins = [...new Set(rawCheckins.filter((d) => typeof d === 'string' && isValidDateKey(d)))].sort()
   const stamp = nowIso()
-  return {
+  return ensureHabitDefaults({
+    ...raw,
     id: Number(raw.id) > 0 ? Number(raw.id) : fallbackId,
     userId,
     name,
-    icon: String(raw.icon || '🔥').trim().slice(0, 4) || '🔥',
-    color,
-    targetPerWeek: Math.max(1, Math.min(7, Number(raw.targetPerWeek) || 7)),
-    checkins,
     createdAt: typeof raw.createdAt === 'string' && raw.createdAt ? raw.createdAt : stamp,
     updatedAt: typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : stamp
-  }
+  })
 }
 
 const sanitizeFocusSessionRecord = (raw, userId, fallbackId) => {
@@ -655,7 +767,11 @@ const normalizeBackupPayload = (rawPayload, targetUserId) => {
 
   const importedName = typeof source.profile?.name === 'string' ? source.profile.name.trim().slice(0, 80) : ''
   const pomoSettings = source.pomoSettings ? sanitizePomoSettings(source.pomoSettings) : null
-  return { profileName: importedName, subjects, tasks, habits, focusSessions, pomoSettings }
+  const customHabitSections = coerceToArray(source.customHabitSections)
+    .map((s) => String(s || '').trim().slice(0, 32))
+    .filter(Boolean)
+  const dailyWakeLogs = source.dailyWakeLogs && typeof source.dailyWakeLogs === 'object' ? source.dailyWakeLogs : {}
+  return { profileName: importedName, subjects, tasks, habits, focusSessions, pomoSettings, customHabitSections, dailyWakeLogs }
 }
 
 const importBackupPayload = (payload, mode = 'merge', options = {}) => {
@@ -682,6 +798,8 @@ const importBackupPayload = (payload, mode = 'merge', options = {}) => {
     database.tasks = normalized.tasks
     database.habits = normalized.habits
     database.focusSessions = normalized.focusSessions
+    database.customHabitSections = normalized.customHabitSections || []
+    database.dailyWakeLogs = normalized.dailyWakeLogs || {}
     database.nextId = maxId + 1
     saveDb({ silent: Boolean(options.silent), updatedAt: options.remoteUpdatedAt })
     return {
@@ -748,6 +866,9 @@ const importBackupPayload = (payload, mode = 'merge', options = {}) => {
     const exists = database.focusSessions.some((existing) => existing.completedAt === incoming.completedAt && existing.durationMinutes === incoming.durationMinutes)
     if (!exists) database.focusSessions.push({ ...incoming, id: takeNextId(), userId })
   })
+
+  database.customHabitSections = [...new Set([...(database.customHabitSections || []), ...(normalized.customHabitSections || [])])]
+  database.dailyWakeLogs = { ...(normalized.dailyWakeLogs || {}), ...(database.dailyWakeLogs || {}) }
 
   saveDb({ silent: Boolean(options.silent) })
   return {

@@ -197,6 +197,23 @@ const requestBrowserNotifications = async () => {
 
 let reminderTimerId = null
 
+const getHabitRemindedSet = (today) => {
+  try {
+    const raw = sessionStorage.getItem(`studyflow-habit-reminded-${today}`)
+    return new Set(raw ? JSON.parse(raw) : [])
+  } catch (_) {
+    return new Set()
+  }
+}
+
+const markHabitReminderFired = (today, key) => {
+  try {
+    const set = getHabitRemindedSet(today)
+    set.add(key)
+    sessionStorage.setItem(`studyflow-habit-reminded-${today}`, JSON.stringify([...set]))
+  } catch (_) {}
+}
+
 const checkDueReminders = (onReminder) => {
   const user = getCurrentUser()
   if (!user) return
@@ -212,8 +229,30 @@ const checkDueReminders = (onReminder) => {
           new Notification('StudyFlow', { body: `⏰ ${task.title} (${task.dueTime})` })
         } catch (_) {}
       }
-      if (onReminder) onReminder(task)
+      if (onReminder) onReminder({ kind: 'task', title: task.title, time: task.dueTime })
     }
+  })
+
+  // Check scheduled habits with reminder times for today
+  const firedHabits = getHabitRemindedSet(today)
+  getHabits(user.id).forEach((habit) => {
+    const clean = ensureHabitDefaults(habit)
+    if (!clean.reminders.length || !isHabitScheduledOnDate(clean, today)) return
+    if ((clean.checkins || []).includes(today)) return
+    clean.reminders.forEach((time) => {
+      const fireKey = `${clean.id}:${time}`
+      if (firedHabits.has(fireKey)) return
+      if (time <= nowTime) {
+        markHabitReminderFired(today, fireKey)
+        if (canUseBrowserNotifications() && Notification.permission === 'granted') {
+          try {
+            new Notification('StudyFlow', { body: `${clean.icon} ${clean.name} (${time})` })
+          } catch (_) {}
+        }
+        if (typeof playCompletionChime === 'function') playCompletionChime()
+        if (onReminder) onReminder({ kind: 'habit', icon: clean.icon, title: clean.name, time })
+      }
+    })
   })
 }
 

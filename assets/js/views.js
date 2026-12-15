@@ -4,6 +4,7 @@ const SUBJECT_DEFAULT_COLOR = '#6259d9'
 
 const getNavItems = () => [
   { page: 'dashboard', href: '#/dashboard', icon: '⌂', label: t('navDashboard') },
+  { page: 'summary', href: '#/summary', icon: '☀', label: t('navSummary') },
   { page: 'tasks', href: '#/tasks', icon: '☷', label: t('navTasks') },
   { page: 'matrix', href: '#/matrix', icon: '⊞', label: t('navMatrix') },
   { page: 'pomodoro', href: '#/pomodoro', icon: '◷', label: t('navPomodoro'), hasPomoBadge: true },
@@ -246,7 +247,8 @@ ${renderPageHeading({ eyebrow: `${escapeHtml(t('dashEyebrow'))} <span>✦</span>
     <section class="panel reveal">
       ${renderPanelHeader({ title: escapeHtml(t('reminderTitle')), subtitle: escapeHtml(t('reminderSub')), side: '<span class="stat-icon">🍅</span>' })}
       <div class="btn-wrap" style="margin-top:4px">
-        <a class="btn btn-primary btn-small" href="#/pomodoro">🍅 ${escapeHtml(t('startPomodoroBtn'))}</a>
+        <button class="btn btn-primary btn-small" type="button" data-action="wake-up-now">${escapeHtml(t('dashWakeShortcut'))}</button>
+        <a class="btn btn-secondary btn-small" href="#/pomodoro">🍅 ${escapeHtml(t('startPomodoroBtn'))}</a>
         <a class="btn btn-secondary btn-small" href="#/matrix">⊞ ${escapeHtml(t('openMatrixBtn'))}</a>
         <a class="btn btn-secondary btn-small" href="#/habits">🔥 ${escapeHtml(t('openHabitsBtn'))}</a>
       </div>
@@ -296,6 +298,7 @@ const renderTaskRow = (user, task) => {
     <td><div class="table-actions">
       <button class="icon-action${task.pinned ? ' pinned' : ''}" type="button" data-action="pin-task" data-id="${task.id}" title="${escapeHtml(pinLabel)}" aria-label="${escapeHtml(pinLabel)}">📌</button>
       <button class="icon-action" type="button" data-action="focus-task" data-id="${task.id}" title="${escapeHtml(t('startFocusOnTask'))}" aria-label="${escapeHtml(t('startFocusOnTask'))}">🍅</button>
+      ${task.dueDate ? `<a class="icon-action" href="${escapeHtml(buildGoogleCalendarTaskUrl(task))}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('addToGoogleCal'))}" aria-label="${escapeHtml(t('addToGoogleCal'))}">📅</a>` : ''}
       <button class="icon-action" type="button" data-action="toggle-task" data-id="${task.id}" title="${escapeHtml(toggleLabel)}" aria-label="${escapeHtml(toggleLabel)}">${completed ? '↶' : '✓'}</button>
       <a class="icon-action" href="#/tasks/${task.id}/edit" title="${escapeHtml(t('editTask'))}" aria-label="${escapeHtml(t('editTask'))}">✎</a>
       <button class="icon-action delete" type="button" data-action="delete-task" data-id="${task.id}" title="${escapeHtml(t('deleteTask'))}" aria-label="${escapeHtml(t('deleteTask'))}" data-confirm="${escapeHtml(t('confirmDeleteTask'))}">×</button>
@@ -663,37 +666,68 @@ const dictModeLabel = (mode) => {
   return t('pomoModeFocus')
 }
 
-/* ---------- Habit Tracker (#/habits) ---------- */
+/* ---------- Habit Tracker (#/habits) & TickTick-Style Habit Editor ---------- */
+
+const getHabitSectionLabel = (section) => {
+  if (section === 'morning') return t('habitSectionMorning')
+  if (section === 'afternoon') return t('habitSectionAfternoon')
+  if (section === 'night') return t('habitSectionNight')
+  if (section === 'others' || !section) return t('habitSectionOthers')
+  return section
+}
+
+const getHabitDayLetters = () => t('habitDayLetters').split(',')
+
+const renderHabitReminderRow = (timeValue = '09:00', idx = 0) => `<div class="reminder-time-row" data-habit-reminder-row>
+  <input type="time" name="habit_reminder_${idx}" data-habit-reminder-time value="${escapeHtml(timeValue)}" aria-label="${escapeHtml(t('habitReminderTitle'))}">
+  <button class="icon-action delete" type="button" data-action="remove-habit-reminder" aria-label="${escapeHtml(t('removeSubtaskAria'))}">×</button>
+</div>`
 
 const renderHabitCard = (habit) => {
-  const stats = computeHabitStats(habit)
+  const clean = ensureHabitDefaults(habit)
+  const stats = computeHabitStats(clean)
   const last7 = getLastNDaysKeys(7)
-  const checkinSet = new Set(habit.checkins || [])
-  const color = escapeHtml(habit.color)
+  const checkinSet = new Set(clean.checkins || [])
+  const color = escapeHtml(clean.color)
+  const today = todayKey()
+  const scheduledToday = isHabitScheduledOnDate(clean, today)
+  const todayLog = clean.logs?.[today] || ''
 
   const dayButtons = last7.map((dateKey) => {
     const checked = checkinSet.has(dateKey)
+    const scheduled = isHabitScheduledOnDate(clean, dateKey)
     const dayShort = formatDate(dateKey, { weekday: 'short' })
     const dayNum = parseDateKey(dateKey).getDate()
-    return `<button type="button" class="habit-day-btn${checked ? ' checked' : ''}" style="--habit-color:${color}" data-action="toggle-habit-day" data-id="${habit.id}" data-date="${dateKey}" aria-label="${escapeHtml(t('toggleHabitDayAria', { name: habit.name, date: dateKey }))}" aria-pressed="${checked}">
+    return `<button type="button" class="habit-day-btn${checked ? ' checked' : ''}" style="--habit-color:${color}${!scheduled && !checked ? ';opacity:.45' : ''}" data-action="toggle-habit-day" data-id="${clean.id}" data-date="${dateKey}" aria-label="${escapeHtml(t('toggleHabitDayAria', { name: clean.name, date: dateKey }))}" aria-pressed="${checked}">
       <span>${escapeHtml(dayShort)}</span>
       <strong>${checked ? '✓' : dayNum}</strong>
     </button>`
   }).join('')
 
+  const sectionPill = `<span class="pill pill-progress">${escapeHtml(getHabitSectionLabel(clean.section))}</span>`
+  const reminderPills = clean.reminders.map((time) => `<span class="pill">⏰ ${escapeHtml(time)}</span>`).join('')
+  const goalPill = clean.goalType === 'amount'
+    ? `<span class="pill">🎯 ${escapeHtml(String(clean.goalAmount))} ${escapeHtml(clean.goalUnit)}</span>`
+    : ''
+  const restPill = !scheduledToday ? `<span class="pill">${escapeHtml(t('habitNotScheduledToday'))}</span>` : ''
+
   return `<article class="habit-card reveal">
     <div class="habit-top">
-      <div class="habit-icon" style="background:color-mix(in srgb, ${color} 15%, var(--surface));color:${color}">${escapeHtml(habit.icon)}</div>
+      <div class="habit-icon" style="background:color-mix(in srgb, ${color} 15%, var(--surface));color:${color}">${escapeHtml(clean.icon)}</div>
       <div class="habit-info">
-        <h3>${escapeHtml(habit.name)}</h3>
-        <small>${escapeHtml(t('habitBestStreak', { count: stats.bestStreak, week: stats.doneLast7, target: habit.targetPerWeek }))}</small>
+        <h3>${escapeHtml(clean.name)}</h3>
+        <small>${escapeHtml(t('habitBestStreak', { count: stats.bestStreak, week: stats.doneLast7, target: clean.targetPerWeek }))}</small>
       </div>
       <span class="pill pill-medium">${escapeHtml(t('habitStreakBadge', { count: stats.currentStreak }))}</span>
     </div>
+    <div class="habit-meta-pills">${sectionPill}${reminderPills}${goalPill}${restPill}</div>
+    ${todayLog ? `<p style="margin:8px 0 0;font-size:11px;color:var(--muted)">📝 ${escapeHtml(todayLog)}</p>` : ''}
     <div class="habit-week">${dayButtons}</div>
     <div class="subject-actions">
-      <a class="btn btn-secondary btn-small" href="#/habits/${habit.id}/edit">${escapeHtml(t('editBtn'))}</a>
-      <button class="icon-action delete" type="button" data-action="delete-habit" data-id="${habit.id}" style="margin-inline-start:auto" title="${escapeHtml(t('deleteTask'))}" aria-label="${escapeHtml(t('deleteSubjectAria', { name: habit.name }))}" data-confirm="${escapeHtml(t('confirmDeleteHabit'))}">×</button>
+      <a class="btn btn-secondary btn-small" href="#/habits/${clean.id}/edit">${escapeHtml(t('editBtn'))}</a>
+      <a class="btn btn-secondary btn-small" href="${escapeHtml(buildGoogleCalendarHabitUrl(clean))}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('addToGoogleCal'))}">📅 ${escapeHtml(t('addToGoogleCal'))}</a>
+      <button class="icon-action" type="button" data-action="export-habit-ics" data-id="${clean.id}" title="${escapeHtml(t('exportSingleHabitIcs'))}" aria-label="${escapeHtml(t('exportSingleHabitIcs'))}">⬇</button>
+      <button class="icon-action delete" type="button" data-action="delete-habit" data-id="${clean.id}" style="margin-inline-start:auto" title="${escapeHtml(t('deleteTask'))}" aria-label="${escapeHtml(t('deleteSubjectAria', { name: clean.name }))}" data-confirm="${escapeHtml(t('confirmDeleteHabit'))}">×</button>
     </div>
   </article>`
 }
@@ -715,30 +749,276 @@ const renderHabitsPage = (user) => {
     : `<section class="habit-grid">${habits.map(renderHabitCard).join('')}</section>`
 
   return `
-${renderPageHeading({ eyebrow: escapeHtml(t('habitsEyebrow')), title: escapeHtml(t('habitsTitle')), text: escapeHtml(t('habitsSubtitle')), action: `<a class="btn btn-primary" href="#/habits/new">＋ ${escapeHtml(t('addHabitBtn'))}</a>` })}
+${renderPageHeading({ eyebrow: escapeHtml(t('habitsEyebrow')), title: escapeHtml(t('habitsTitle')), text: escapeHtml(t('habitsSubtitle')), action: `<div class="table-actions"><button class="btn btn-secondary" type="button" data-action="export-habits-ics">${escapeHtml(t('exportIcsHabitsBtn'))}</button><a class="btn btn-secondary" href="#/summary">☀ ${escapeHtml(t('navSummary'))}</a><a class="btn btn-primary" href="#/habits/new">＋ ${escapeHtml(t('addHabitBtn'))}</a></div>` })}
 ${summaryHtml}
 ${body}`
 }
 
 const renderHabitForm = (habit) => {
-  const values = habit || { name: '', icon: '📚', color: SUBJECT_DEFAULT_COLOR, targetPerWeek: 7 }
-  const targetOptions = [1, 2, 3, 4, 5, 6, 7]
+  const values = ensureHabitDefaults(habit || {
+    name: '',
+    icon: '📚',
+    color: SUBJECT_DEFAULT_COLOR,
+    frequencyType: 'daily',
+    daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+    targetPerWeek: 7,
+    intervalDays: 2,
+    goalType: 'all',
+    goalAmount: 20,
+    goalUnit: '',
+    startDate: todayKey(),
+    goalDays: 'forever',
+    section: 'morning',
+    reminders: [],
+    autoLogPopup: false
+  })
+
+  const dayLetters = getHabitDayLetters()
+  const dayCircles = [0, 1, 2, 3, 4, 5, 6].map((dayIdx) => {
+    const selected = values.daysOfWeek.includes(dayIdx)
+    return `<button type="button" class="day-circle-btn${selected ? ' selected' : ''}" data-action="toggle-habit-form-day" data-day-idx="${dayIdx}" aria-pressed="${selected}">${escapeHtml(dayLetters[dayIdx] || '')}</button>`
+  }).join('')
+
+  const weeklyOptions = [1, 2, 3, 4, 5, 6, 7]
     .map((num) => `<option value="${num}"${Number(values.targetPerWeek) === num ? ' selected' : ''}>${escapeHtml(t('targetDaysUnit', { days: num }))}</option>`).join('')
+
+  const goalDaysPresets = [
+    ['forever', t('habitGoalDaysForever')],
+    ['7', t('habitGoalDaysN', { days: 7 })],
+    ['21', t('habitGoalDaysN', { days: 21 })],
+    ['30', t('habitGoalDaysN', { days: 30 })],
+    ['66', t('habitGoalDaysN', { days: 66 })],
+    ['100', t('habitGoalDaysN', { days: 100 })]
+  ].map(([val, label]) => `<option value="${val}"${String(values.goalDays) === val ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')
+
+  const allSections = ['morning', 'afternoon', 'night', 'others', ...getCustomHabitSections()]
+  if (!allSections.includes(values.section)) allSections.push(values.section)
+  const sectionPills = allSections.map((sec) => `<button type="button" class="section-pill-btn${values.section === sec ? ' active' : ''}" data-action="select-habit-section" data-section="${escapeHtml(sec)}">${escapeHtml(getHabitSectionLabel(sec))}</button>`).join('')
+
+  const reminderRows = values.reminders.map((time, idx) => renderHabitReminderRow(time, idx)).join('')
 
   return `
 ${renderPageHeading({ eyebrow: escapeHtml(t('habitsEyebrow')), title: escapeHtml(habit ? t('editHabitHeading') : t('createHabitHeading')), text: escapeHtml(t('habitFormSubtitle')), action: `<a class="btn btn-secondary" href="#/habits">${backArrow()} ${escapeHtml(t('backToHabits'))}</a>`, reveal: false })}
-<section class="panel form-panel">
-  <div data-form-errors></div>
-  <form data-form="habit" data-id="${habit ? habit.id : ''}" novalidate>
+<div data-form-errors></div>
+<form class="habit-editor-stack" data-form="habit" data-id="${habit ? habit.id : ''}" novalidate>
+  <input type="hidden" name="habit_freq_type" id="habit_freq_type" value="${escapeHtml(values.frequencyType)}">
+  <input type="hidden" name="habit_days" id="habit_days" value="${escapeHtml(values.daysOfWeek.join(','))}">
+  <input type="hidden" name="habit_section" id="habit_section" value="${escapeHtml(values.section)}">
+
+  <section class="habit-card-block">
     <div class="form-grid">
       <div class="form-field full"><label for="habit_name">${escapeHtml(t('labelHabitName'))}</label><input id="habit_name" name="habit_name" maxlength="80" placeholder="${escapeHtml(t('placeholderHabitName'))}" value="${escapeHtml(values.name)}" required></div>
       <div class="form-field"><label for="habit_icon">${escapeHtml(t('labelHabitIcon'))}</label><input id="habit_icon" name="habit_icon" maxlength="4" value="${escapeHtml(values.icon)}"></div>
-      <div class="form-field"><label for="habit_target">${escapeHtml(t('labelHabitTarget'))}</label><select id="habit_target" name="habit_target">${targetOptions}</select></div>
       <div class="form-field"><label for="habit_color">${escapeHtml(t('labelSubjectColor'))}</label><input id="habit_color" name="habit_color" type="color" value="${escapeHtml(values.color)}" style="padding:5px;max-width:100px"></div>
     </div>
-    <div class="form-actions"><button class="btn btn-primary" type="submit">${escapeHtml(habit ? t('saveChanges') : t('addHabitBtn'))}</button><a class="btn btn-secondary" href="#/habits">${escapeHtml(t('cancel'))}</a></div>
-  </form>
-</section>`
+  </section>
+
+  <section class="habit-card-block">
+    <div class="habit-block-head"><h3>${escapeHtml(t('habitFreqTitle'))}</h3></div>
+    <div class="freq-tabs" role="tablist">
+      <button type="button" class="freq-tab${values.frequencyType === 'daily' ? ' active' : ''}" data-action="select-habit-freq" data-freq="daily" role="tab">${escapeHtml(t('habitFreqDaily'))}</button>
+      <button type="button" class="freq-tab${values.frequencyType === 'weekly' ? ' active' : ''}" data-action="select-habit-freq" data-freq="weekly" role="tab">${escapeHtml(t('habitFreqWeekly'))}</button>
+      <button type="button" class="freq-tab${values.frequencyType === 'interval' ? ' active' : ''}" data-action="select-habit-freq" data-freq="interval" role="tab">${escapeHtml(t('habitFreqInterval'))}</button>
+    </div>
+    <div data-freq-pane="daily"${values.frequencyType === 'daily' ? '' : ' hidden'}>
+      <div class="day-circle-row">${dayCircles}</div>
+    </div>
+    <div data-freq-pane="weekly"${values.frequencyType === 'weekly' ? '' : ' hidden'}>
+      <div class="form-field"><label for="habit_target">${escapeHtml(t('labelHabitTarget'))}</label><select id="habit_target" name="habit_target">${weeklyOptions}</select></div>
+    </div>
+    <div data-freq-pane="interval"${values.frequencyType === 'interval' ? '' : ' hidden'}>
+      <div class="form-field"><label for="habit_interval">${escapeHtml(t('habitIntervalLabel'))}</label><input id="habit_interval" name="habit_interval" type="number" min="2" max="30" value="${values.intervalDays}"></div>
+    </div>
+  </section>
+
+  <section class="habit-card-block">
+    <div class="setting-list-row">
+      <label for="habit_goal_type">${escapeHtml(t('habitGoalLabel'))}</label>
+      <div class="setting-list-control">
+        <select id="habit_goal_type" name="habit_goal_type" data-habit-goal-type>
+          <option value="all"${values.goalType === 'all' ? ' selected' : ''}>${escapeHtml(t('habitGoalAll'))}</option>
+          <option value="amount"${values.goalType === 'amount' ? ' selected' : ''}>${escapeHtml(t('habitGoalAmount'))}</option>
+        </select>
+      </div>
+    </div>
+    <div class="setting-list-row" data-habit-goal-amount-row${values.goalType === 'amount' ? '' : ' hidden'}>
+      <label for="habit_goal_amount">${escapeHtml(t('habitGoalAmount'))}</label>
+      <div class="setting-list-control">
+        <input id="habit_goal_amount" name="habit_goal_amount" type="number" min="1" max="9999" style="width:90px" placeholder="${escapeHtml(t('habitGoalAmountPlaceholder'))}" value="${values.goalAmount}">
+        <input id="habit_goal_unit" name="habit_goal_unit" maxlength="24" style="width:130px" placeholder="${escapeHtml(t('habitGoalUnitPlaceholder'))}" value="${escapeHtml(values.goalUnit)}">
+      </div>
+    </div>
+    <div class="setting-list-row">
+      <label for="habit_start_date">${escapeHtml(t('habitStartDateLabel'))}</label>
+      <div class="setting-list-control">
+        <input id="habit_start_date" name="habit_start_date" type="date" value="${escapeHtml(values.startDate)}">
+      </div>
+    </div>
+    <div class="setting-list-row">
+      <label for="habit_goal_days">${escapeHtml(t('habitGoalDaysLabel'))}</label>
+      <div class="setting-list-control">
+        <select id="habit_goal_days" name="habit_goal_days">${goalDaysPresets}</select>
+      </div>
+    </div>
+  </section>
+
+  <section class="habit-card-block">
+    <div class="habit-block-head">
+      <h3>${escapeHtml(t('habitSectionTitle'))}</h3>
+      <button class="icon-action" type="button" data-action="add-habit-section" title="+" aria-label="${escapeHtml(t('habitAddSectionPrompt'))}">＋</button>
+    </div>
+    <div class="section-pills-row" id="habitSectionPills">${sectionPills}</div>
+  </section>
+
+  <section class="habit-card-block">
+    <div class="habit-block-head"><h3>${escapeHtml(t('habitReminderTitle'))}</h3></div>
+    <div class="reminder-chip-list" id="habitReminderList">${reminderRows}</div>
+    <p id="habitReminderEmptyHint" style="margin:0 0 8px;font-size:11px;color:var(--muted)"${values.reminders.length === 0 ? '' : ' hidden'}>${escapeHtml(t('habitReminderEmpty'))}</p>
+    <button class="text-link" type="button" style="border:0;background:transparent;padding:4px 0;font-size:13px" data-action="add-habit-reminder">${escapeHtml(t('habitReminderAdd'))}</button>
+  </section>
+
+  <section class="habit-card-block">
+    <label class="toggle-switch-row" for="habit_auto_log">
+      <span style="font-size:13px;font-weight:700">${escapeHtml(t('habitAutoLogLabel'))}</span>
+      <span class="toggle-switch">
+        <input id="habit_auto_log" name="habit_auto_log" type="checkbox"${values.autoLogPopup ? ' checked' : ''}>
+        <span class="toggle-slider"></span>
+      </span>
+    </label>
+  </section>
+
+  <button class="btn btn-primary habit-save-full" type="submit">${escapeHtml(t('habitSaveBtn'))}</button>
+</form>`
+}
+
+/* ---------- Daily Summary & Wake-Up Routine (#/summary) ---------- */
+
+const renderSummaryHabitRow = (habit, today) => {
+  const clean = ensureHabitDefaults(habit)
+  const done = (clean.checkins || []).includes(today)
+  const logNote = clean.logs?.[today] || ''
+  return `<div class="summary-check-item${done ? ' is-done' : ''}">
+    <input class="task-check" id="sum-hab-${clean.id}" name="sum-hab-${clean.id}" type="checkbox" data-action="toggle-habit-day" data-id="${clean.id}" data-date="${today}"${done ? ' checked' : ''} aria-label="${escapeHtml(clean.name)}">
+    <span style="font-size:18px">${escapeHtml(clean.icon)}</span>
+    <div class="task-main">
+      <strong>${escapeHtml(clean.name)}</strong>
+      <div class="task-meta">
+        <span>${escapeHtml(getHabitSectionLabel(clean.section))}</span>
+        ${clean.reminders.length > 0 ? `<span>· ⏰ ${escapeHtml(clean.reminders.join(', '))}</span>` : ''}
+        ${logNote ? `<span>· 📝 ${escapeHtml(logNote)}</span>` : ''}
+      </div>
+    </div>
+  </div>`
+}
+
+const renderSummaryPage = (user, wakeExpanded = false) => {
+  const today = todayKey()
+  const wakeLog = getWakeLog(today)
+  const allTasks = getTasks(user.id)
+  const allHabits = getHabits(user.id).map(ensureHabitDefaults)
+  const scheduledTodayHabits = allHabits.filter((habit) => isHabitScheduledOnDate(habit, today))
+
+  const morningHabits = scheduledTodayHabits.filter((habit) => habit.section === 'morning')
+  const nightHabits = scheduledTodayHabits.filter((habit) => habit.section === 'night')
+  const habitsDoneToday = scheduledTodayHabits.filter((habit) => (habit.checkins || []).includes(today))
+
+  const todayAndOverdueTasks = allTasks
+    .filter((task) => task.status !== 'completed' && task.dueDate && task.dueDate <= today)
+    .sort(compareByPinDuePriority)
+  const completedTodayTasks = allTasks.filter((task) => task.status === 'completed' && task.completedAt?.slice(0, 10) === today)
+
+  const focusToday = getFocusMinutesForDate(user.id, today)
+  const focusGoal = getPomoSettings().dailyGoalMin
+
+  const totalItemsToday = scheduledTodayHabits.length + todayAndOverdueTasks.length + completedTodayTasks.length
+  const doneItemsToday = habitsDoneToday.length + completedTodayTasks.length
+  const dailyPct = totalItemsToday > 0 ? Math.round(doneItemsToday / totalItemsToday * 100) : 0
+
+  const showWakeRoutine = Boolean(wakeExpanded || wakeLog.wakeTime)
+  const wakeButtonText = wakeLog.wakeTime
+    ? t('wakeBtnDone', { time: wakeLog.wakeTime })
+    : t('wakeBtnIdle')
+
+  const wakeRoutineHtml = showWakeRoutine
+    ? `<div class="wake-checklist-box">
+        <div class="summary-subhead" style="margin-top:0">${escapeHtml(t('wakeChecklistTitle'))} (${morningHabits.length})</div>
+        ${morningHabits.length === 0
+          ? `<p style="margin:0;font-size:12px;color:var(--muted)">${escapeHtml(t('wakeChecklistEmpty'))}</p>`
+          : morningHabits.map((h) => renderSummaryHabitRow(h, today)).join('')}
+      </div>`
+    : ''
+
+  const startTasksHtml = todayAndOverdueTasks.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoTasksToday'))}</p>`
+    : todayAndOverdueTasks.map((task) => `<div class="summary-check-item">
+        <input class="task-check" id="sum-task-${task.id}" name="sum-task-${task.id}" type="checkbox" data-action="toggle-task" data-id="${task.id}" aria-label="${escapeHtml(task.title)}">
+        <div class="task-main">
+          <strong>${task.pinned ? '📌 ' : ''}${escapeHtml(task.title)}</strong>
+          <div class="task-meta">
+            <span>${escapeHtml(getSubjectName(user.id, task.subjectId) || t('unassigned'))}</span>
+            <span>·</span>
+            <span class="pill pill-${task.priority}">${escapeHtml(priorityLabel(task.priority))}</span>
+            ${task.dueDate < today ? `<span class="pill pill-overdue">${escapeHtml(t('statusOverdue'))}</span>` : ''}
+          </div>
+        </div>
+      </div>`).join('')
+
+  const completedTasksHtml = completedTodayTasks.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoCompletedToday'))}</p>`
+    : completedTodayTasks.map((task) => `<div class="summary-check-item is-done">
+        <span>✓</span>
+        <div class="task-main"><strong>${escapeHtml(task.title)}</strong></div>
+      </div>`).join('')
+
+  const nightHabitsHtml = nightHabits.length === 0
+    ? ''
+    : `<div class="summary-subhead">${escapeHtml(t('summaryNightHabitsLabel'))}</div>${nightHabits.map((h) => renderSummaryHabitRow(h, today)).join('')}`
+
+  return `
+${renderPageHeading({ eyebrow: escapeHtml(t('summaryEyebrow')), title: escapeHtml(t('summaryTitle')), text: escapeHtml(t('summarySubtitle')), action: `<span class="pill pill-completed">🏆 ${escapeHtml(t('summaryDailyScoreLabel', { percent: dailyPct }))}</span>` })}
+
+<section class="wake-hero reveal">
+  <div class="wake-hero-top">
+    <div>
+      <h2>${escapeHtml(t('wakeCardTitle'))}</h2>
+      <p>${escapeHtml(t('wakeCardSub'))}</p>
+    </div>
+    <button class="btn btn-primary" type="button" data-action="wake-up-now">${escapeHtml(wakeButtonText)}</button>
+  </div>
+  ${wakeRoutineHtml}
+</section>
+
+<div class="summary-grid">
+  <section class="panel reveal">
+    ${renderPanelHeader({ title: escapeHtml(t('startOfDayTitle')), subtitle: escapeHtml(t('startOfDaySub')) })}
+    <div class="summary-subhead">${escapeHtml(t('wakeChecklistTitle'))}</div>
+    ${morningHabits.length === 0
+      ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('wakeChecklistEmpty'))}</p>`
+      : morningHabits.map((h) => renderSummaryHabitRow(h, today)).join('')}
+    <div class="summary-subhead">${escapeHtml(t('summaryTasksLeftLabel', { count: todayAndOverdueTasks.length }))}</div>
+    ${startTasksHtml}
+  </section>
+
+  <section class="panel reveal">
+    ${renderPanelHeader({ title: escapeHtml(t('endOfDayTitle')), subtitle: escapeHtml(t('endOfDaySub')) })}
+    <div class="habit-meta-pills" style="margin-top:0;margin-bottom:12px">
+      <span class="pill pill-completed">${escapeHtml(t('summaryHabitsDoneLabel', { done: habitsDoneToday.length, total: scheduledTodayHabits.length }))}</span>
+      <span class="pill pill-progress">🍅 ${escapeHtml(t('summaryFocusTodayLabel', { done: focusToday, goal: focusGoal }))}</span>
+    </div>
+    <div class="summary-subhead">${escapeHtml(t('summaryTasksDoneLabel', { count: completedTodayTasks.length }))}</div>
+    ${completedTasksHtml}
+    ${nightHabitsHtml}
+    <form data-form="evening-note" style="margin-top:16px" novalidate>
+      <div class="form-field">
+        <label for="evening_note">${escapeHtml(t('summaryEveningNoteLabel'))}</label>
+        <textarea id="evening_note" name="evening_note" maxlength="1000" placeholder="${escapeHtml(t('summaryEveningNotePlaceholder'))}">${escapeHtml(wakeLog.eveningNote || '')}</textarea>
+      </div>
+      <div class="btn-wrap" style="margin-top:10px">
+        <button class="btn btn-secondary" type="submit">${escapeHtml(t('summarySaveNoteBtn'))}</button>
+      </div>
+    </form>
+  </section>
+</div>`
 }
 
 /* ---------- Subjects ---------- */
@@ -840,7 +1120,7 @@ const renderCalendar = (user, monthKey) => {
   const toolbar = `<div class="calendar-toolbar"><a class="btn btn-secondary btn-small" href="#/calendar?month=${toMonthKey(shiftMonth(firstOfMonth, -1))}" aria-label="${escapeHtml(t('prevMonthAria'))}">${backArrow()}</a><a class="btn btn-secondary btn-small" href="#/calendar">${escapeHtml(t('todayBtn'))}</a><a class="btn btn-secondary btn-small" href="#/calendar?month=${toMonthKey(shiftMonth(firstOfMonth, 1))}" aria-label="${escapeHtml(t('nextMonthAria'))}">${forwardArrow()}</a></div>`
 
   return `
-${renderPageHeading({ eyebrow: escapeHtml(t('calendarEyebrow')), title: escapeHtml(t('calendarHeading')), text: escapeHtml(t('calendarSubtitle')), action: renderAddTaskButton() })}
+${renderPageHeading({ eyebrow: escapeHtml(t('calendarEyebrow')), title: escapeHtml(t('calendarHeading')), text: escapeHtml(t('calendarSubtitle')), action: `<div class="table-actions"><button class="btn btn-secondary" type="button" data-action="export-all-ics">${escapeHtml(t('exportIcsAllBtn'))}</button>${renderAddTaskButton()}</div>` })}
 <section class="panel reveal">
   ${renderPanelHeader({ title: escapeHtml(monthTitle), subtitle: escapeHtml(t('calendarPanelSub')), side: toolbar })}
   <div class="calendar-grid">${getWeekDays().map((day) => `<div class="calendar-day-name">${escapeHtml(day)}</div>`).join('')}${cells}</div>
@@ -930,6 +1210,7 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('dataEyebrow')), title: escapeHtml(t
       <div class="btn-wrap">
         <button class="btn btn-primary" type="button" data-action="export-json">↓ ${escapeHtml(t('exportJsonBtn'))}</button>
         <button class="btn btn-secondary" type="button" data-action="trigger-import-json">↑ ${escapeHtml(t('importJsonBtn'))}</button>
+        <button class="btn btn-secondary" type="button" data-action="export-all-ics">${escapeHtml(t('exportIcsAllBtn'))}</button>
         <input class="file-input-hidden" id="backup_file_input" name="backup_file_input" type="file" accept=".json,application/json" data-backup-file>
       </div>
     </section>

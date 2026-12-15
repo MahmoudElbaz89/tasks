@@ -6,6 +6,7 @@ const VIEW_MODE_KEY = 'studyflow-tasks-view'
 let pendingFlashes = []
 let isSyncBusy = false
 let draggedKanbanTaskId = 0
+let wakePanelExpanded = false
 
 const taskFilterState = {
   search: '',
@@ -166,6 +167,10 @@ const resolveRoute = (user, segments, query) => {
 
   if (section === 'matrix') {
     return { pageTitle: t('navMatrix'), activePage: 'matrix', content: renderMatrixPage(user) }
+  }
+
+  if (section === 'summary') {
+    return { pageTitle: t('navSummary'), activePage: 'summary', content: renderSummaryPage(user, wakePanelExpanded) }
   }
 
   if (section === 'pomodoro') {
@@ -341,17 +346,54 @@ const handleHabitSubmit = (form, user) => {
   const habitId = Number(form.dataset.id) || 0
   const name = readField(form, 'habit_name').trim()
   const icon = readField(form, 'habit_icon').trim() || '🔥'
-  const targetPerWeek = Number(readField(form, 'habit_target')) || 7
   const color = readField(form, 'habit_color') || SUBJECT_DEFAULT_COLOR
+  const frequencyType = readField(form, 'habit_freq_type') || 'daily'
+  const rawDays = readField(form, 'habit_days').split(',').filter(Boolean).map(Number)
+  const targetPerWeek = Number(readField(form, 'habit_target')) || 7
+  const intervalDays = Number(readField(form, 'habit_interval')) || 2
+  const goalType = readField(form, 'habit_goal_type') || 'all'
+  const goalAmount = Number(readField(form, 'habit_goal_amount')) || 1
+  const goalUnit = readField(form, 'habit_goal_unit').trim()
+  const startDate = readField(form, 'habit_start_date') || todayKey()
+  const rawGoalDays = readField(form, 'habit_goal_days') || 'forever'
+  const goalDays = rawGoalDays === 'forever' ? 'forever' : Number(rawGoalDays)
+  const section = readField(form, 'habit_section') || 'others'
+  const autoLogPopup = Boolean(form.elements.namedItem('habit_auto_log')?.checked)
+  const reminders = [...form.querySelectorAll('[data-habit-reminder-time]')]
+    .map((input) => String(input.value || '').trim())
+    .filter((val) => isValidTimeKey(val))
 
   if (name.length < 2 || name.length > 80) {
     showFormErrors([t('errHabitNameLen')])
     return
   }
 
-  saveHabit(user.id, habitId, { name, icon, color, targetPerWeek })
+  saveHabit(user.id, habitId, {
+    name,
+    icon,
+    color,
+    frequencyType,
+    daysOfWeek: rawDays,
+    targetPerWeek,
+    intervalDays,
+    goalType,
+    goalAmount,
+    goalUnit,
+    startDate,
+    goalDays,
+    section,
+    reminders,
+    autoLogPopup
+  })
   flash('success', habitId ? t('msgHabitUpdated') : t('msgHabitCreated'))
   navigate('#/habits')
+}
+
+const handleEveningNoteSubmit = (form) => {
+  const note = readField(form, 'evening_note')
+  saveEveningNote(todayKey(), note)
+  flash('success', t('msgEveningNoteSaved'))
+  renderRoute(true)
 }
 
 const handlePomoSettingsSubmit = (form) => {
@@ -409,6 +451,7 @@ const FORM_HANDLERS = {
   task: handleTaskSubmit,
   subject: handleSubjectSubmit,
   habit: handleHabitSubmit,
+  'evening-note': handleEveningNoteSubmit,
   'pomo-settings': handlePomoSettingsSubmit,
   'firebase-sync': handleFirebaseSyncSubmit,
   profile: handleProfileSubmit
@@ -488,6 +531,23 @@ const handleExportJson = () => {
   flash('success', t('msgExported'))
   renderRoute(true)
 }
+
+const handleExportIcs = (options) => {
+  const result = downloadIcsFile(getCurrentUser(), options)
+  if (!result.ok) {
+    showLiveToast('error', t('errIcsEmpty'))
+    return
+  }
+  showLiveToast('success', t('msgIcsExported', { count: result.count }))
+}
+
+const handleExportAllIcs = () => handleExportIcs({ includeHabits: true, includeTasks: true })
+const handleExportHabitsIcs = () => handleExportIcs({ includeHabits: true, includeTasks: false })
+const handleExportSingleHabitIcs = (element) => handleExportIcs({
+  includeHabits: true,
+  includeTasks: false,
+  singleHabitId: Number(element.dataset.id) || 0
+})
 
 const handleTriggerImportJson = () => {
   document.getElementById('backup_file_input')?.click()
@@ -631,8 +691,107 @@ const handleDeleteSubject = (user, subjectId) => {
 
 const handleToggleHabitDay = (element) => {
   const user = getCurrentUser()
-  toggleHabitCheckin(user.id, Number(element.dataset.id), element.dataset.date)
+  const habitId = Number(element.dataset.id)
+  const dateKey = element.dataset.date
+  const outcome = toggleHabitCheckin(user.id, habitId, dateKey)
+  if (outcome?.checked && outcome.habit?.autoLogPopup) {
+    const existing = outcome.habit.logs?.[dateKey] || ''
+    const note = window.prompt(t('habitLogPrompt', { name: outcome.habit.name }), existing)
+    if (note !== null) {
+      saveHabitLog(user.id, habitId, dateKey, note)
+      flash('success', t('habitLogSaved'))
+    }
+  }
   renderRoute(true)
+}
+
+const handleSelectHabitFreq = (element) => {
+  const freq = element.dataset.freq || 'daily'
+  const hidden = document.getElementById('habit_freq_type')
+  if (hidden) hidden.value = freq
+  document.querySelectorAll('[data-action="select-habit-freq"]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.freq === freq)
+  })
+  document.querySelectorAll('[data-freq-pane]').forEach((pane) => {
+    pane.hidden = pane.dataset.freqPane !== freq
+  })
+}
+
+const handleToggleHabitFormDay = (element) => {
+  const hidden = document.getElementById('habit_days')
+  if (!hidden) return
+  const dayIdx = Number(element.dataset.dayIdx)
+  const current = new Set(hidden.value.split(',').filter(Boolean).map(Number))
+  if (current.has(dayIdx)) {
+    if (current.size <= 1) return
+    current.delete(dayIdx)
+  } else {
+    current.add(dayIdx)
+  }
+  const sorted = [...current].sort((a, b) => a - b)
+  hidden.value = sorted.join(',')
+  element.classList.toggle('selected', current.has(dayIdx))
+  element.setAttribute('aria-pressed', String(current.has(dayIdx)))
+}
+
+const handleSelectHabitSection = (element) => {
+  const sec = element.dataset.section || 'others'
+  const hidden = document.getElementById('habit_section')
+  if (hidden) hidden.value = sec
+  document.querySelectorAll('[data-action="select-habit-section"]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.section === sec)
+  })
+}
+
+const handleAddHabitSection = () => {
+  const raw = window.prompt(t('habitAddSectionPrompt'))
+  if (!raw || !raw.trim()) return
+  const added = addCustomHabitSection(raw)
+  if (!added) return
+  const container = document.getElementById('habitSectionPills')
+  const hidden = document.getElementById('habit_section')
+  if (!container || !hidden) return
+  let targetBtn = [...container.querySelectorAll('[data-action="select-habit-section"]')].find((b) => b.dataset.section === added)
+  if (!targetBtn) {
+    targetBtn = document.createElement('button')
+    targetBtn.type = 'button'
+    targetBtn.className = 'section-pill-btn'
+    targetBtn.dataset.action = 'select-habit-section'
+    targetBtn.dataset.section = added
+    targetBtn.textContent = getHabitSectionLabel(added)
+    container.appendChild(targetBtn)
+  }
+  handleSelectHabitSection(targetBtn)
+}
+
+const handleAddHabitReminder = () => {
+  const list = document.getElementById('habitReminderList')
+  if (!list) return
+  const idx = list.querySelectorAll('[data-habit-reminder-row]').length
+  const wrapper = document.createElement('div')
+  wrapper.innerHTML = renderHabitReminderRow('09:00', idx)
+  const row = wrapper.firstElementChild
+  if (row) {
+    list.appendChild(row)
+    row.querySelector('input[type="time"]')?.focus()
+  }
+  const emptyHint = document.getElementById('habitReminderEmptyHint')
+  if (emptyHint) emptyHint.hidden = true
+}
+
+const handleRemoveHabitReminder = (element) => {
+  const row = element.closest('[data-habit-reminder-row]')
+  if (row) row.remove()
+  const list = document.getElementById('habitReminderList')
+  const emptyHint = document.getElementById('habitReminderEmptyHint')
+  if (list && emptyHint) emptyHint.hidden = list.querySelectorAll('[data-habit-reminder-row]').length > 0
+}
+
+const handleWakeUpNow = () => {
+  const log = recordWakeUpNow(todayKey())
+  wakePanelExpanded = true
+  flash('success', t('msgWakeRecorded', { time: log.wakeTime }))
+  navigate('#/summary')
 }
 
 const handleDeleteHabit = (user, habitId) => {
@@ -699,6 +858,9 @@ const UI_ACTIONS = {
   'firebase-sync-now': handleFirebaseSyncNow,
   'firebase-disconnect': handleFirebaseDisconnect,
   'export-json': handleExportJson,
+  'export-all-ics': handleExportAllIcs,
+  'export-habits-ics': handleExportHabitsIcs,
+  'export-habit-ics': handleExportSingleHabitIcs,
   'trigger-import-json': handleTriggerImportJson,
   'set-task-stage': handleSetTaskStage,
   'toggle-subtask': handleToggleSubtask,
@@ -709,6 +871,13 @@ const UI_ACTIONS = {
   'set-view-mode': handleSetViewMode,
   'enable-notifications': handleEnableNotifications,
   'toggle-habit-day': handleToggleHabitDay,
+  'select-habit-freq': handleSelectHabitFreq,
+  'toggle-habit-form-day': handleToggleHabitFormDay,
+  'select-habit-section': handleSelectHabitSection,
+  'add-habit-section': handleAddHabitSection,
+  'add-habit-reminder': handleAddHabitReminder,
+  'remove-habit-reminder': handleRemoveHabitReminder,
+  'wake-up-now': handleWakeUpNow,
   'pomo-mode': handlePomoMode,
   'pomo-toggle': handlePomoToggle,
   'pomo-reset': handlePomoReset,
@@ -763,6 +932,10 @@ const handleInput = (event) => {
   }
   if (field.matches('[data-pomo-task]') && event.type === 'change') {
     selectPomodoroTask(field.value)
+  }
+  if (field.matches('[data-habit-goal-type]') && event.type === 'change') {
+    const amountRow = document.querySelector('[data-habit-goal-amount-row]')
+    if (amountRow) amountRow.hidden = field.value !== 'amount'
   }
   if (field.matches('[data-import-mode]')) {
     setPreferredImportMode(field.value)
@@ -873,8 +1046,12 @@ document.addEventListener('drop', handleDrop)
 window.addEventListener('hashchange', () => renderRoute(false))
 window.addEventListener('storage', handleStorage)
 
-startReminderWatcher((dueTask) => {
-  showLiveToast('success', t('msgReminderDue', { title: dueTask.title, time: dueTask.dueTime || '' }))
+startReminderWatcher((reminder) => {
+  if (reminder.kind === 'habit') {
+    showLiveToast('success', t('msgHabitReminderDue', { icon: reminder.icon || '⏰', title: reminder.title, time: reminder.time || '' }))
+    return
+  }
+  showLiveToast('success', t('msgReminderDue', { title: reminder.title, time: reminder.time || reminder.dueTime || '' }))
 })
 
 renderRoute()

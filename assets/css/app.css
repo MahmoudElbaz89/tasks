@@ -481,6 +481,56 @@ html[dir="rtl"] .calendar-task.high {
 .rules-alert p { margin: 0 0 10px; font-size: 11px; color: var(--text); opacity: .88; }
 .rules-code { margin: 0; padding: 11px 13px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); font-family: ui-monospace, Consolas, monospace; font-size: 11px; line-height: 1.45; overflow-x: auto; direction: ltr; text-align: left; }
 
+/* ---------- TickTick-Style Habit Form & Daily Summary / Wake-Up Routine ---------- */
+.habit-editor-stack { display: grid; gap: 14px; max-width: 620px; }
+.habit-card-block { padding: 18px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.habit-block-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.habit-block-head h3 { margin: 0; font-size: 14px; font-weight: 800; }
+.freq-tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.freq-tab { position: relative; padding: 6px 2px 10px; border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 800; letter-spacing: .5px; }
+.freq-tab.active { color: var(--accent); }
+.freq-tab.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2.5px; border-radius: 99px; background: var(--accent); }
+.day-circle-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.day-circle-btn { width: 40px; height: 40px; margin: 0 auto; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: 13px; font-weight: 800; transition: all .15s; }
+.day-circle-btn.selected { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 30%, transparent); }
+.setting-list-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.setting-list-row:first-child { padding-top: 0; }
+.setting-list-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.setting-list-row label { font-size: 13px; font-weight: 700; color: var(--text); }
+.setting-list-control { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.setting-list-control select, .setting-list-control input { min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text); font-size: 12px; }
+.section-pills-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.section-pill-btn { padding: 9px 15px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 700; transition: all .15s; }
+.section-pill-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.reminder-chip-list { display: grid; gap: 8px; margin-bottom: 10px; }
+.reminder-time-row { display: flex; align-items: center; gap: 8px; }
+.reminder-time-row input[type="time"] { max-width: 170px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text); }
+.toggle-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; cursor: pointer; }
+.toggle-switch { position: relative; width: 46px; height: 26px; flex: 0 0 auto; }
+.toggle-switch input { opacity: 0; width: 0; height: 0; }
+.toggle-slider { position: absolute; inset: 0; border-radius: 99px; background: var(--surface-3); border: 1px solid var(--border); transition: background .2s; }
+.toggle-slider::before { content: ""; position: absolute; width: 20px; height: 20px; left: 2px; top: 2px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0,0,0,.18); transition: transform .2s; }
+.toggle-switch input:checked + .toggle-slider { background: var(--accent); border-color: var(--accent); }
+.toggle-switch input:checked + .toggle-slider::before { transform: translateX(20px); }
+.habit-save-full { width: 100%; min-height: 46px; font-size: 14px; border-radius: 13px; }
+.habit-meta-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+
+/* Daily Summary & Wake-Up Routine */
+.wake-hero { padding: 22px 24px; margin-bottom: 20px; border-radius: var(--radius); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--surface)), var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); box-shadow: var(--shadow); }
+.wake-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.wake-hero h2 { margin: 0 0 4px; font-size: 18px; font-weight: 800; }
+.wake-hero p { margin: 0; color: var(--muted); font-size: 12px; max-width: 560px; }
+.wake-checklist-box { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.summary-check-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 11px; background: var(--surface-2); border: 1px solid var(--border); margin-bottom: 8px; }
+.summary-check-item.is-done { opacity: .72; }
+.summary-check-item.is-done strong { text-decoration: line-through; color: var(--muted); }
+.summary-subhead { margin: 16px 0 9px; font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+html[dir="rtl"] .summary-subhead { letter-spacing: 0; }
+@media (max-width: 960px) {
+  .summary-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* ---------- Boot Loader (Firebase-first startup) ---------- */
 .boot-loader { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 24px; }
 .boot-loader[hidden] { display: none; }
