@@ -17,7 +17,8 @@ const createEmptyDb = () => ({
   habits: [],
   focusSessions: [],
   pomoSettings: { ...DEFAULT_POMO_SETTINGS },
-  nextId: 1
+  nextId: 1,
+  updatedAt: ''
 })
 
 const resolveProfile = (saved) => {
@@ -101,10 +102,25 @@ const reloadDb = () => {
   database = loadDb()
 }
 
+const nextMonotonicIso = (prevIso) => {
+  const prevMs = Date.parse(prevIso || '') || 0
+  return new Date(Math.max(Date.now(), prevMs + 1)).toISOString()
+}
+
 const saveDb = (options = {}) => {
+  if (options.updatedAt !== undefined) {
+    database.updatedAt = options.updatedAt
+  } else if (!options.preserveTimestamp) {
+    database.updatedAt = nextMonotonicIso(database.updatedAt)
+  }
   localStorage.setItem(DB_KEY, JSON.stringify(database))
   if (!options.silent) dbListeners.forEach((listener) => listener())
 }
+
+const getDbUpdatedAt = () => database.updatedAt || ''
+
+const hasAnyWorkspaceItems = () =>
+  database.subjects.length > 0 || database.tasks.length > 0 || database.habits.length > 0 || database.focusSessions.length > 0
 
 const takeNextId = () => {
   const id = database.nextId
@@ -319,7 +335,7 @@ const markTaskReminded = (userId, taskId) => {
   const task = getTask(userId, taskId)
   if (!task) return
   task.remindedAt = nowIso()
-  saveDb({ silent: true })
+  saveDb({ silent: true, preserveTimestamp: true })
 }
 
 const deleteTask = (userId, taskId) => {
@@ -650,7 +666,7 @@ const importBackupPayload = (payload, mode = 'merge', options = {}) => {
     database.habits = normalized.habits
     database.focusSessions = normalized.focusSessions
     database.nextId = maxId + 1
-    saveDb({ silent: Boolean(options.silent) })
+    saveDb({ silent: Boolean(options.silent), updatedAt: options.remoteUpdatedAt })
     return {
       ok: true,
       subjectsCount: database.subjects.length,

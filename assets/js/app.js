@@ -199,6 +199,19 @@ const resolveRoute = (user, segments, query) => {
   }
 
   if (section === 'data') {
+    const pairParam = query.get('pair')
+    if (pairParam) {
+      const decoded = decodePairingParam(pairParam)
+      history.replaceState(null, '', '#/data')
+      if (decoded) {
+        setTimeout(async () => {
+          const outcome = await connectFirebaseWithCode(decoded)
+          if (outcome.ok) flash('success', t('msgFirebasePaired'))
+          else if (outcome.reason === 'rules_blocked') flash('error', t('errRulesStillLocked'))
+          renderRoute(true)
+        }, 0)
+      }
+    }
     return { pageTitle: t('navData'), activePage: 'data', content: renderDataPage(user, isSyncBusy) }
   }
 
@@ -353,26 +366,31 @@ const handlePomoSettingsSubmit = (form) => {
   renderRoute(true)
 }
 
-const readGistFormFields = (form) => ({
-  token: readField(form, 'github_token').trim(),
-  gistId: readField(form, 'gist_id').trim(),
-  autoSync: Boolean(form.elements.namedItem('auto_sync')?.checked)
-})
+const handleFirebaseSyncSubmit = async (form) => {
+  if (isSyncBusy) return
+  const syncCode = readField(form, 'sync_code').trim()
+  const dbUrl = readField(form, 'firebase_url').trim() || DEFAULT_FIREBASE_DB_URL
 
-const handleGistSettingsSubmit = (form) => {
-  const { token, gistId, autoSync } = readGistFormFields(form)
-  if (!token) {
-    showFormErrors([t('errTokenRequired')])
+  if (syncCode.length < 4) {
+    showFormErrors([t('errSyncCodeShort')])
     return
   }
-  saveGistConfig({
-    token,
-    gistId,
-    gistUrl: gistId ? `https://gist.github.com/${gistId}` : '',
-    autoSync
-  })
-  flash('success', t('msgGistSaved'))
+
+  isSyncBusy = true
   renderRoute(true)
+  try {
+    const outcome = await connectFirebaseWithCode({ syncCode, dbUrl })
+    if (outcome.ok) {
+      flash('success', t('msgFirebaseConnected'))
+    } else if (outcome.reason === 'rules_blocked') {
+      flash('error', t('errRulesStillLocked'))
+    } else if (outcome.reason !== 'offline') {
+      flash('error', `${t('syncBadgeError')}: ${outcome.reason || ''}`)
+    }
+  } finally {
+    isSyncBusy = false
+    renderRoute(true)
+  }
 }
 
 const handleProfileSubmit = (form) => {
@@ -392,7 +410,7 @@ const FORM_HANDLERS = {
   subject: handleSubjectSubmit,
   habit: handleHabitSubmit,
   'pomo-settings': handlePomoSettingsSubmit,
-  gist: handleGistSettingsSubmit,
+  'firebase-sync': handleFirebaseSyncSubmit,
   profile: handleProfileSubmit
 }
 
@@ -409,70 +427,52 @@ const handleSubmit = (event) => {
 
 /* ---------- Sync & Backup Actions ---------- */
 
-const translateGistError = (error) => {
-  const code = error?.message || ''
-  if (code === 'TOKEN_REQUIRED') return t('errTokenRequired')
-  if (code === 'NO_BACKUP_FOUND') return t('errGistNoBackupFound')
-  if (code === 'INVALID_BACKUP') return t('errInvalidBackup')
-  return t('errGistApi', { detail: code || 'Network error' })
-}
-
-const captureCurrentGistForm = () => {
-  const form = document.querySelector('form[data-form="gist"]')
-  if (!form) return loadGistConfig()
-  const fields = readGistFormFields(form)
-  if (!fields.token) return fields
-  return saveGistConfig({
-    token: fields.token,
-    gistId: fields.gistId,
-    autoSync: fields.autoSync
-  })
-}
-
-const handleGistPush = async () => {
-  if (isSyncBusy) return
-  const fields = captureCurrentGistForm()
-  if (!fields.token) {
-    showFormErrors([t('errTokenRequired')])
-    return
+const copyTextToClipboard = async (text) => {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch (_) {}
   }
+  const area = document.createElement('textarea')
+  area.value = text
+  area.style.position = 'fixed'
+  area.style.opacity = '0'
+  document.body.appendChild(area)
+  area.select()
+  try { document.execCommand('copy') } catch (_) {}
+  area.remove()
+  return true
+}
+
+const handleCopyFirebaseRules = async () => {
+  await copyTextToClipboard(FIREBASE_RULES_SNIPPET)
+  showLiveToast('success', t('msgRulesCopied'))
+}
+
+const handleCopyPairLink = async () => {
+  const link = createPairingLink()
+  if (!link) return
+  await copyTextToClipboard(link)
+  showLiveToast('success', t('msgPairLinkCopied'))
+}
+
+const handleFirebaseSyncNow = async () => {
+  if (isSyncBusy) return
   isSyncBusy = true
   renderRoute(true)
   try {
-    await pushWorkspaceToGist({ token: fields.token, gistId: fields.gistId })
-    flash('success', t('msgGistPushed'))
-  } catch (error) {
-    flash('error', translateGistError(error))
+    const outcome = await startFirebaseLiveSync()
+    if (outcome.reason === 'rules_blocked') flash('error', t('errRulesStillLocked'))
   } finally {
     isSyncBusy = false
     renderRoute(true)
   }
 }
 
-const handleGistPull = async () => {
-  if (isSyncBusy) return
-  const fields = captureCurrentGistForm()
-  if (!fields.token) {
-    showFormErrors([t('errTokenRequired')])
-    return
-  }
-  const mode = getPreferredImportMode()
-  isSyncBusy = true
-  renderRoute(true)
-  try {
-    const result = await pullWorkspaceFromGist({ token: fields.token, gistId: fields.gistId, mode })
-    flash('success', t('msgGistPulled', { subjects: result.subjectsCount, tasks: result.tasksCount }))
-  } catch (error) {
-    flash('error', translateGistError(error))
-  } finally {
-    isSyncBusy = false
-    renderRoute(true)
-  }
-}
-
-const handleGistDisconnect = () => {
-  clearGistConfig()
-  flash('success', t('msgGistDisconnected'))
+const handleFirebaseDisconnect = () => {
+  clearFirebaseConfig()
+  flash('success', t('msgFirebaseDisconnected'))
   renderRoute(true)
 }
 
@@ -686,9 +686,10 @@ const UI_ACTIONS = {
   'open-menu': openMenu,
   'close-menu': closeMenu,
   'dismiss-toast': (element) => element.closest('.toast')?.remove(),
-  'gist-push': handleGistPush,
-  'gist-pull': handleGistPull,
-  'gist-disconnect': handleGistDisconnect,
+  'copy-firebase-rules': handleCopyFirebaseRules,
+  'copy-pair-link': handleCopyPairLink,
+  'firebase-sync-now': handleFirebaseSyncNow,
+  'firebase-disconnect': handleFirebaseDisconnect,
   'export-json': handleExportJson,
   'trigger-import-json': handleTriggerImportJson,
   'set-task-stage': handleSetTaskStage,
@@ -808,7 +809,7 @@ const handleDrop = (event) => {
 
 // Keep multiple open tabs in sync
 const handleStorage = (event) => {
-  if (event.key === DB_KEY || event.key === GIST_CONFIG_KEY) {
+  if (event.key === DB_KEY || event.key === FIREBASE_CONFIG_KEY) {
     reloadDb()
     renderRoute(true)
   }
@@ -818,6 +819,34 @@ const handleStorage = (event) => {
     renderRoute(true)
   }
 }
+
+onFirebaseStatusChange(() => {
+  const badge = document.querySelector('[data-sync-badge]')
+  if (badge) {
+    const meta = getSyncBadgeMeta()
+    badge.textContent = meta.label
+    badge.className = `sync-pill-link ${meta.css}`
+  }
+  const pill = document.querySelector('[data-data-sync-pill]')
+  if (pill) {
+    const meta = getSyncBadgeMeta()
+    pill.textContent = meta.label
+  }
+})
+
+onFirebaseRemoteData(() => {
+  const active = document.activeElement
+  const activeId = active?.id || ''
+  const activeVal = typeof active?.value === 'string' ? active.value : null
+  renderRoute(true)
+  if (activeId && activeVal !== null) {
+    const restored = document.getElementById(activeId)
+    if (restored) {
+      restored.value = activeVal
+      restored.focus()
+    }
+  }
+})
 
 document.addEventListener('submit', handleSubmit)
 document.addEventListener('click', handleClick)
@@ -836,3 +865,11 @@ startReminderWatcher((dueTask) => {
 })
 
 renderRoute()
+
+if (loadFirebaseConfig().roomId) {
+  startFirebaseLiveSync()
+}
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {})
+}

@@ -76,6 +76,21 @@ const renderInlineSubtasks = (task) => {
   return `<div class="inline-subtasks">${subs.map((sub) => `<label class="inline-subtask${sub.done ? ' done' : ''}"><input type="checkbox" name="sub_${task.id}_${sub.id}" data-action="toggle-subtask" data-task-id="${task.id}" data-sub-id="${sub.id}"${sub.done ? ' checked' : ''}><span>${escapeHtml(sub.title)}</span></label>`).join('')}</div>`
 }
 
+const getSyncBadgeMeta = () => {
+  const status = firebaseLiveState.status
+  if (status === 'live') return { label: t('syncBadgeLive'), css: 'is-live' }
+  if (status === 'syncing' || status === 'connecting') return { label: t('syncBadgeSyncing'), css: '' }
+  if (status === 'offline') return { label: t('syncBadgeOffline'), css: '' }
+  if (status === 'rules_blocked') return { label: t('syncBadgeRules'), css: 'is-warn' }
+  if (status === 'error') return { label: t('syncBadgeError'), css: 'is-warn' }
+  return { label: t('syncBadgeOff'), css: '' }
+}
+
+const renderSyncBadge = () => {
+  const meta = getSyncBadgeMeta()
+  return `<a class="sync-pill-link ${meta.css}" href="#/data" data-sync-badge>${escapeHtml(meta.label)}</a>`
+}
+
 /* ---------- App Shell ---------- */
 
 const renderShell = ({ user, pageTitle, activePage, flashes, content }) => {
@@ -114,6 +129,7 @@ const renderShell = ({ user, pageTitle, activePage, flashes, content }) => {
       <button class="icon-button mobile-menu" type="button" data-action="open-menu" aria-label="${escapeHtml(t('openNav'))}">☰</button>
       <div class="breadcrumb"><span>${escapeHtml(t('breadcrumbRoot'))}</span><span class="crumb-slash">/</span><strong>${escapeHtml(pageTitle)}</strong></div>
       <div class="topbar-actions">
+        ${renderSyncBadge()}
         ${renderLangToggle()}
         ${renderThemeToggle()}
         <span class="topbar-avatar">${userInitials}</span>
@@ -830,29 +846,38 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('calendarEyebrow')), title: escapeHt
 </section>`
 }
 
-/* ---------- Data, Export & GitHub Gist Sync ---------- */
+/* ---------- Data, Export & Firebase Realtime Live Sync ---------- */
 
 const renderDataPage = (user, isSyncBusy = false) => {
-  const gistConfig = loadGistConfig()
+  const fbConfig = loadFirebaseConfig()
   const subjectsCount = getSubjects(user.id).length
   const tasksCount = getTasks(user.id).length
   const habitsCount = getHabits(user.id).length
-  const isConnected = Boolean(gistConfig.token)
+  const isConfigured = Boolean(fbConfig.syncCode && fbConfig.roomId)
   const importMode = getPreferredImportMode()
-  const statusPill = isConnected
-    ? `<span class="pill pill-completed">✓ ${escapeHtml(t('gistConnected'))}</span>`
-    : `<span class="pill">${escapeHtml(t('gistNotConfigured'))}</span>`
+  const badgeMeta = getSyncBadgeMeta()
 
-  const lastSyncedText = gistConfig.lastSyncedAt
-    ? t('lastSyncedLabel', { time: formatDateTime(gistConfig.lastSyncedAt) })
+  const statusPill = `<span class="pill ${firebaseLiveState.status === 'live' ? 'pill-completed' : (firebaseLiveState.status === 'rules_blocked' ? 'pill-overdue' : '')}" data-data-sync-pill>${escapeHtml(badgeMeta.label)}</span>`
+
+  const lastSyncedText = fbConfig.lastSyncedAt
+    ? t('lastSyncedLabel', { time: formatDateTime(fbConfig.lastSyncedAt) })
     : t('neverSyncedLabel')
-
-  const gistLinkHtml = gistConfig.gistUrl
-    ? `<a class="text-link" href="${escapeHtml(gistConfig.gistUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('openGistLink'))} ${externalArrow()}</a>`
-    : ''
 
   const disabledAttr = isSyncBusy ? ' disabled' : ''
   const editableProfileName = user.name === 'Student' ? '' : user.name
+
+  const showRulesHelper = firebaseLiveState.status === 'rules_blocked' || !isConfigured
+  const rulesHelperHtml = showRulesHelper
+    ? `<div class="rules-alert">
+        <strong>🔒 ${escapeHtml(t('rulesBlockedTitle'))}</strong>
+        <p>${escapeHtml(t('rulesBlockedDesc'))}</p>
+        <pre class="rules-code">${escapeHtml(FIREBASE_RULES_SNIPPET)}</pre>
+        <div class="btn-wrap" style="margin-top:10px">
+          <button class="btn btn-secondary btn-small" type="button" data-action="copy-firebase-rules">📋 ${escapeHtml(t('copyRulesBtn'))}</button>
+          <a class="btn btn-secondary btn-small" href="https://console.firebase.google.com/project/study-flow-3c2ae/database/study-flow-3c2ae-default-rtdb/rules" target="_blank" rel="noopener noreferrer">${escapeHtml(t('openFirebaseRulesLink'))} ${externalArrow()}</a>
+        </div>
+      </div>`
+    : ''
 
   return `
 ${renderPageHeading({ eyebrow: escapeHtml(t('dataEyebrow')), title: escapeHtml(t('dataTitle')), text: escapeHtml(t('dataSubtitle')) })}
@@ -860,36 +885,29 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('dataEyebrow')), title: escapeHtml(t
 <div class="data-grid">
   <div>
     <section class="panel reveal">
-      ${renderPanelHeader({ title: escapeHtml(t('gistPanelTitle')), subtitle: escapeHtml(t('gistPanelSub')), side: statusPill })}
-      <form data-form="gist" novalidate>
+      ${renderPanelHeader({ title: escapeHtml(t('fbPanelTitle')), subtitle: escapeHtml(t('fbPanelSub')), side: statusPill })}
+      ${rulesHelperHtml}
+      <form data-form="firebase-sync" novalidate>
         <div class="form-grid">
           <div class="form-field full">
-            <label for="github_token">${escapeHtml(t('labelGithubToken'))}</label>
-            <input id="github_token" name="github_token" type="password" dir="ltr" autocomplete="current-password" placeholder="${escapeHtml(t('placeholderGithubToken'))}" value="${escapeHtml(gistConfig.token)}" required>
-            <span class="form-help">${escapeHtml(t('helpGithubTokenPrefix'))}<a class="text-link" href="https://github.com/settings/tokens/new?scopes=gist&description=StudyFlow+Sync" target="_blank" rel="noopener noreferrer">${escapeHtml(t('helpGithubTokenLink'))} ${externalArrow()}</a></span>
+            <label for="sync_code">${escapeHtml(t('labelSyncCode'))}</label>
+            <input id="sync_code" name="sync_code" type="password" dir="ltr" autocomplete="current-password" placeholder="${escapeHtml(t('placeholderSyncCode'))}" value="${escapeHtml(fbConfig.syncCode)}" required>
+            <span class="form-help">${escapeHtml(t('helpSyncCode'))}</span>
           </div>
           <div class="form-field full">
-            <label for="gist_id">${escapeHtml(t('labelGistId'))}</label>
-            <input id="gist_id" name="gist_id" dir="ltr" autocomplete="off" placeholder="${escapeHtml(t('placeholderGistId'))}" value="${escapeHtml(gistConfig.gistId)}">
-            <span class="form-help">${escapeHtml(t('helpGistId'))}</span>
-          </div>
-          <div class="form-field full">
-            <label class="checkbox-row" for="auto_sync">
-              <input id="auto_sync" name="auto_sync" type="checkbox"${gistConfig.autoSync ? ' checked' : ''}>
-              <span>${escapeHtml(t('labelAutoSync'))}</span>
-            </label>
+            <label for="firebase_url">${escapeHtml(t('labelFirebaseUrl'))}</label>
+            <input id="firebase_url" name="firebase_url" type="url" dir="ltr" autocomplete="off" value="${escapeHtml(fbConfig.dbUrl)}" required>
           </div>
         </div>
         <div class="btn-wrap">
-          <button class="btn btn-primary" type="button" data-action="gist-push"${disabledAttr}>↑ ${escapeHtml(t('pushToGithub'))}</button>
-          <button class="btn btn-secondary" type="button" data-action="gist-pull"${disabledAttr}>↓ ${escapeHtml(t('pullFromGithub'))}</button>
-          <button class="btn btn-secondary" type="submit"${disabledAttr}>${escapeHtml(t('saveGistSettings'))}</button>
-          ${isConnected ? `<button class="btn btn-danger" type="button" data-action="gist-disconnect" data-confirm="${escapeHtml(t('confirmDisconnectGist'))}"${disabledAttr}>${escapeHtml(t('disconnectGist'))}</button>` : ''}
+          <button class="btn btn-primary" type="submit"${disabledAttr}>⚡ ${escapeHtml(t('connectLiveBtn'))}</button>
+          ${isConfigured ? `<button class="btn btn-secondary" type="button" data-action="firebase-sync-now"${disabledAttr}>🔄 ${escapeHtml(t('syncNowBtn'))}</button>` : ''}
+          ${isConfigured ? `<button class="btn btn-secondary" type="button" data-action="copy-pair-link"${disabledAttr}>📱 ${escapeHtml(t('copyPairLinkBtn'))}</button>` : ''}
+          ${isConfigured ? `<button class="btn btn-danger" type="button" data-action="firebase-disconnect" data-confirm="${escapeHtml(t('confirmDisconnectSync'))}"${disabledAttr}>${escapeHtml(t('disconnectSyncBtn'))}</button>` : ''}
         </div>
       </form>
       <div class="sync-meta">
         <span>${escapeHtml(lastSyncedText)}</span>
-        ${gistLinkHtml}
       </div>
     </section>
   </div>

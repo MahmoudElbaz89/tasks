@@ -1,0 +1,17 @@
+{
+  "name": "StudyFlow Study Planner",
+  "short_name": "StudyFlow",
+  "description": "Bilingual study planner, Pomodoro timer, Eisenhower matrix & habit tracker with real-time sync.",
+  "start_url": "./index.html#/dashboard",
+  "display": "standalone",
+  "background_color": "#f6f7fb",
+  "theme_color": "#6259d9",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

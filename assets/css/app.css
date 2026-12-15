@@ -470,3 +470,13 @@ html[dir="rtl"] .calendar-task.high {
 @media (max-width: 760px) {
   .quick-add-row { flex-direction: column; }
 }
+
+/* ---------- Live Firebase Sync Topbar Badge & Rules Helper ---------- */
+.sync-pill-link { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 700; white-space: nowrap; transition: border .18s, transform .15s; }
+.sync-pill-link:hover { border-color: var(--accent); transform: translateY(-1px); }
+.sync-pill-link.is-live { color: var(--success); background: var(--success-soft); border-color: color-mix(in srgb, var(--success) 30%, var(--border)); }
+.sync-pill-link.is-warn { color: var(--error); background: var(--error-soft); border-color: color-mix(in srgb, var(--error) 35%, var(--border)); }
+.rules-alert { margin-bottom: 18px; padding: 15px; border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); border-radius: 13px; background: var(--warning-soft); }
+.rules-alert strong { display: block; font-size: 13px; color: var(--text); margin-bottom: 5px; }
+.rules-alert p { margin: 0 0 10px; font-size: 11px; color: var(--text); opacity: .88; }
+.rules-code { margin: 0; padding: 11px 13px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); font-family: ui-monospace, Consolas, monospace; font-size: 11px; line-height: 1.45; overflow-x: auto; direction: ltr; text-align: left; }
