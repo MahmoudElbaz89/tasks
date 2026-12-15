@@ -1,18 +1,18 @@
-const CACHE_NAME = 'studyflow-pwa-v5'
+const CACHE_NAME = 'studyflow-pwa-v6'
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './assets/icon.svg',
-  './assets/css/app.css?v=5',
-  './assets/js/i18n.js?v=5',
-  './assets/js/utils.js?v=5',
-  './assets/js/store.js?v=5',
-  './assets/js/smart.js?v=5',
-  './assets/js/pomodoro.js?v=5',
-  './assets/js/sync.js?v=5',
-  './assets/js/views.js?v=5',
-  './assets/js/app.js?v=5'
+  './assets/css/app.css?v=6',
+  './assets/js/i18n.js?v=6',
+  './assets/js/utils.js?v=6',
+  './assets/js/store.js?v=6',
+  './assets/js/smart.js?v=6',
+  './assets/js/pomodoro.js?v=6',
+  './assets/js/sync.js?v=6',
+  './assets/js/views.js?v=6',
+  './assets/js/app.js?v=6'
 ]
 
 self.addEventListener('install', (event) => {

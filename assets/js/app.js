@@ -879,10 +879,32 @@ startReminderWatcher((dueTask) => {
 
 renderRoute()
 
-if (loadFirebaseConfig().syncCode) {
-  startFirebaseLiveSync()
+/* ---------- Boot: load from Firebase first, then reveal the app ---------- */
+
+const bootLoader = document.getElementById('boot-loader')
+const hideBootLoader = () => bootLoader?.remove()
+
+const bootSync = async () => {
+  if (!loadFirebaseConfig().syncCode) {
+    hideBootLoader()
+    return
+  }
+  const titleEl = bootLoader?.querySelector('[data-boot-title]')
+  const subEl = bootLoader?.querySelector('[data-boot-sub]')
+  if (titleEl) titleEl.textContent = t('bootLoadingTitle')
+  if (subEl) subEl.textContent = t('bootLoadingSub')
+  if (bootLoader) bootLoader.hidden = false
+  const isFirstLink = !localStorage.getItem(FIREBASE_CONFIG_KEY)
+  try {
+    await Promise.race([
+      startFirebaseLiveSync({ mergeOnFirstLink: isFirstLink }),
+      new Promise((resolve) => setTimeout(resolve, 12000))
+    ])
+  } catch (_) {}
+  hideBootLoader()
 }
+bootSync()
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-  navigator.serviceWorker.register('sw.js?v=5').catch(() => {})
+  navigator.serviceWorker.register('sw.js?v=6').catch(() => {})
 }

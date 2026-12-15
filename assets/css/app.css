@@ -480,3 +480,12 @@ html[dir="rtl"] .calendar-task.high {
 .rules-alert strong { display: block; font-size: 13px; color: var(--text); margin-bottom: 5px; }
 .rules-alert p { margin: 0 0 10px; font-size: 11px; color: var(--text); opacity: .88; }
 .rules-code { margin: 0; padding: 11px 13px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); font-family: ui-monospace, Consolas, monospace; font-size: 11px; line-height: 1.45; overflow-x: auto; direction: ltr; text-align: left; }
+
+/* ---------- Boot Loader (Firebase-first startup) ---------- */
+.boot-loader { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 24px; }
+.boot-loader[hidden] { display: none; }
+.boot-loader-card { text-align: center; max-width: 340px; }
+.boot-loader-spinner { width: 46px; height: 46px; margin: 0 auto 18px; border-radius: 50%; border: 4px solid var(--surface-3); border-top-color: var(--accent); animation: boot-spin .9s linear infinite; }
+.boot-loader-title { font: 700 17px/1.4 Manrope, sans-serif; margin: 0 0 6px; }
+.boot-loader-sub { color: var(--muted); font-size: 13px; margin: 0; }
+@keyframes boot-spin { to { transform: rotate(360deg); } }

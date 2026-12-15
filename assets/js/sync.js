@@ -2,6 +2,8 @@
 // Immune to device clock skew, empty-array stripping, and mobile keyboard auto-capitalization.
 
 const DEFAULT_FIREBASE_DB_URL = 'https://study-flow-3c2ae-default-rtdb.firebaseio.com'
+// Shared database room: every visitor auto-connects to this room so data always comes from Firebase.
+const SHARED_ROOM_ID = 'c9e2af051666bbebbb36a3d6d02e023e7564fba31f8ba40246737fd0b52d245a'
 const PUBLIC_WEB_APP_URL = 'https://mahmoudelbaz89.github.io/tasks/'
 const FIREBASE_CONFIG_KEY = 'studyflow-firebase-config'
 const IMPORT_MODE_KEY = 'studyflow-import-mode'
@@ -24,8 +26,8 @@ const normalizeDbUrl = (url) => String(url || DEFAULT_FIREBASE_DB_URL).trim().re
 
 const createDefaultFirebaseConfig = () => ({
   dbUrl: DEFAULT_FIREBASE_DB_URL,
-  syncCode: '',
-  roomId: '',
+  syncCode: SHARED_ROOM_ID,
+  roomId: SHARED_ROOM_ID,
   lastChangeId: '',
   lastSyncedAt: '',
   pendingPush: false
@@ -107,6 +109,17 @@ let isApplyingRemote = false
 let isPushingNow = false
 const ownChangeIds = new Set()
 
+// Where the data on screen currently comes from: 'firebase' (loaded/confirmed from DB) or 'local' (offline cache only)
+let lastDataSource = 'local'
+let lastDbLoadAt = ''
+
+const markDataFromFirebase = () => {
+  lastDataSource = 'firebase'
+  lastDbLoadAt = nowIso()
+}
+
+const getDataSourceInfo = () => ({ source: lastDataSource, loadedAt: lastDbLoadAt })
+
 const onFirebaseStatusChange = (callback) => {
   statusChangeCallback = callback
 }
@@ -124,7 +137,11 @@ const setSyncStatus = (status, detail = '') => {
 const getRoomEndpoint = (config) => `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}.json`
 const getChangeIdEndpoint = (config) => `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}/changeId.json`
 
-const deriveRoomId = async (syncCode) => sha256Hex(`studyflow-room-v2:${normalizeSyncCode(syncCode)}`)
+const deriveRoomId = async (syncCode) => {
+  const clean = normalizeSyncCode(syncCode)
+  if (/^[0-9a-f]{64}$/.test(clean)) return clean
+  return sha256Hex(`studyflow-room-v2:${clean}`)
+}
 
 const generateChangeId = () => `chg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`
 
@@ -160,6 +177,7 @@ const applyRemoteEnvelope = (envelope, { force = false, mode = 'replace' } = {})
       remoteUpdatedAt: envelope.updatedAt || nowIso()
     })
     if (!result.ok) return false
+    markDataFromFirebase()
     saveFirebaseConfig({
       lastChangeId: remoteChangeId || generateChangeId(),
       lastSyncedAt: nowIso(),
@@ -208,6 +226,7 @@ const pushToFirebaseNow = async () => {
       lastSyncedAt: nowIso(),
       pendingPush: false
     })
+    markDataFromFirebase()
     setSyncStatus('live')
     return true
   } catch (err) {
@@ -269,7 +288,7 @@ const closeFirebaseListeners = () => {
 
 const clearFirebaseConfig = () => {
   closeFirebaseListeners()
-  localStorage.removeItem(FIREBASE_CONFIG_KEY)
+  saveFirebaseConfig({ syncCode: '', roomId: '', lastChangeId: '', pendingPush: false })
   setSyncStatus('disconnected', '')
 }
 
@@ -284,6 +303,7 @@ const checkRemoteChangeHeartbeat = async () => {
     if (!res.ok) return
     const remoteChangeId = await res.json()
     if (!remoteChangeId || ownChangeIds.has(remoteChangeId) || remoteChangeId === config.lastChangeId) {
+      if (remoteChangeId) markDataFromFirebase()
       return
     }
     const check = await fetchRoomSnapshot(config)

@@ -508,9 +508,25 @@ html[dir="rtl"] .calendar-task.high {
 .rules-alert p { margin: 0 0 10px; font-size: 11px; color: var(--text); opacity: .88; }
 .rules-code { margin: 0; padding: 11px 13px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); font-family: ui-monospace, Consolas, monospace; font-size: 11px; line-height: 1.45; overflow-x: auto; direction: ltr; text-align: left; }
 
+/* ---------- Boot Loader (Firebase-first startup) ---------- */
+.boot-loader { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 24px; }
+.boot-loader[hidden] { display: none; }
+.boot-loader-card { text-align: center; max-width: 340px; }
+.boot-loader-spinner { width: 46px; height: 46px; margin: 0 auto 18px; border-radius: 50%; border: 4px solid var(--surface-3); border-top-color: var(--accent); animation: boot-spin .9s linear infinite; }
+.boot-loader-title { font: 700 17px/1.4 Manrope, sans-serif; margin: 0 0 6px; }
+.boot-loader-sub { color: var(--muted); font-size: 13px; margin: 0; }
+@keyframes boot-spin { to { transform: rotate(360deg); } }
+
 </style>
 </head>
 <body>
+  <div id="boot-loader" class="boot-loader" hidden>
+    <div class="boot-loader-card">
+      <div class="boot-loader-spinner" aria-hidden="true"></div>
+      <p class="boot-loader-title" data-boot-title>Loading…</p>
+      <p class="boot-loader-sub" data-boot-sub></p>
+    </div>
+  </div>
   <div id="app"></div>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
@@ -537,6 +553,10 @@ const TRANSLATIONS = {
     defaultUserName: 'Student',
     savedOnDevice: 'Saved on this device',
     syncedRoomSub: '☁️ Firebase · Room {room}',
+    bootLoadingTitle: 'Loading your data from Firebase…',
+    bootLoadingSub: 'Fetching the latest tasks, subjects, and habits from the database.',
+    dataSourceFirebase: '📡 Data source: Firebase database · loaded {time}',
+    dataSourceLocal: '💾 Data source: offline copy on this device (not loaded from Firebase yet)',
     openNav: 'Open navigation',
     darkMode: 'Dark Mode',
     lightMode: 'Light Mode',
@@ -936,6 +956,10 @@ const TRANSLATIONS = {
     defaultUserName: 'طالب',
     savedOnDevice: 'محفوظ على هذا الجهاز',
     syncedRoomSub: '☁️ متصل بالداتابيز · غرفة {room}',
+    bootLoadingTitle: 'جارٍ تحميل بياناتك من Firebase…',
+    bootLoadingSub: 'نجلب أحدث المهام والمواد والعادات من قاعدة البيانات.',
+    dataSourceFirebase: '📡 مصدر البيانات: قاعدة بيانات Firebase · آخر تحميل {time}',
+    dataSourceLocal: '💾 مصدر البيانات: نسخة أوفلاين على هذا الجهاز (لم تُحمّل من Firebase بعد)',
     openNav: 'فتح القائمة',
     darkMode: 'الوضع الداكن',
     lightMode: 'الوضع الفاتح',
@@ -1345,7 +1369,6 @@ const forwardArrow = () => isRtl() ? '←' : '→'
 const backArrow = () => isRtl() ? '→' : '←'
 const externalArrow = () => isRtl() ? '↖' : '↗'
 
-
 // Shared helpers (classic script: top-level consts are visible to the other scripts)
 
 const escapeHtml = (value) => String(value ?? '')
@@ -1522,7 +1545,6 @@ const sha256Hex = async (text) => {
   }
   return pureSha256Hex(text)
 }
-
 
 // localStorage "database" supporting Tasks (subtasks, tags, repeat, pin, reminders),
 // Subjects, Habits (streaks), Focus Sessions (Pomodoro), and full JSON/Gist backup & merge.
@@ -2284,7 +2306,6 @@ const importBackupPayload = (payload, mode = 'merge', options = {}) => {
   }
 }
 
-
 // TickTick-style Smart Quick-Add parser (Arabic & English), Eisenhower Matrix logic & Reminders
 
 const PRIORITY_TOKEN_MAP = {
@@ -2509,7 +2530,6 @@ const startReminderWatcher = (onReminder) => {
   checkDueReminders(onReminder)
   reminderTimerId = setInterval(() => checkDueReminders(onReminder), 25000)
 }
-
 
 // Pomodoro Focus Timer, Stopwatch & Procedural Web Audio White-Noise Engine
 
@@ -2768,11 +2788,12 @@ const selectPomodoroTask = (taskId) => {
   pomoState.selectedTaskId = Number(taskId) || null
 }
 
-
 // Database-First Real-Time Firebase Sync (Official WebSocket SDK + 4s Heartbeat + Offline Queue)
 // Immune to device clock skew, empty-array stripping, and mobile keyboard auto-capitalization.
 
 const DEFAULT_FIREBASE_DB_URL = 'https://study-flow-3c2ae-default-rtdb.firebaseio.com'
+// Shared database room: every visitor auto-connects to this room so data always comes from Firebase.
+const SHARED_ROOM_ID = 'c9e2af051666bbebbb36a3d6d02e023e7564fba31f8ba40246737fd0b52d245a'
 const PUBLIC_WEB_APP_URL = 'https://mahmoudelbaz89.github.io/tasks/'
 const FIREBASE_CONFIG_KEY = 'studyflow-firebase-config'
 const IMPORT_MODE_KEY = 'studyflow-import-mode'
@@ -2795,8 +2816,8 @@ const normalizeDbUrl = (url) => String(url || DEFAULT_FIREBASE_DB_URL).trim().re
 
 const createDefaultFirebaseConfig = () => ({
   dbUrl: DEFAULT_FIREBASE_DB_URL,
-  syncCode: '',
-  roomId: '',
+  syncCode: SHARED_ROOM_ID,
+  roomId: SHARED_ROOM_ID,
   lastChangeId: '',
   lastSyncedAt: '',
   pendingPush: false
@@ -2878,6 +2899,17 @@ let isApplyingRemote = false
 let isPushingNow = false
 const ownChangeIds = new Set()
 
+// Where the data on screen currently comes from: 'firebase' (loaded/confirmed from DB) or 'local' (offline cache only)
+let lastDataSource = 'local'
+let lastDbLoadAt = ''
+
+const markDataFromFirebase = () => {
+  lastDataSource = 'firebase'
+  lastDbLoadAt = nowIso()
+}
+
+const getDataSourceInfo = () => ({ source: lastDataSource, loadedAt: lastDbLoadAt })
+
 const onFirebaseStatusChange = (callback) => {
   statusChangeCallback = callback
 }
@@ -2895,7 +2927,11 @@ const setSyncStatus = (status, detail = '') => {
 const getRoomEndpoint = (config) => `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}.json`
 const getChangeIdEndpoint = (config) => `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}/changeId.json`
 
-const deriveRoomId = async (syncCode) => sha256Hex(`studyflow-room-v2:${normalizeSyncCode(syncCode)}`)
+const deriveRoomId = async (syncCode) => {
+  const clean = normalizeSyncCode(syncCode)
+  if (/^[0-9a-f]{64}$/.test(clean)) return clean
+  return sha256Hex(`studyflow-room-v2:${clean}`)
+}
 
 const generateChangeId = () => `chg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`
 
@@ -2931,6 +2967,7 @@ const applyRemoteEnvelope = (envelope, { force = false, mode = 'replace' } = {})
       remoteUpdatedAt: envelope.updatedAt || nowIso()
     })
     if (!result.ok) return false
+    markDataFromFirebase()
     saveFirebaseConfig({
       lastChangeId: remoteChangeId || generateChangeId(),
       lastSyncedAt: nowIso(),
@@ -2979,6 +3016,7 @@ const pushToFirebaseNow = async () => {
       lastSyncedAt: nowIso(),
       pendingPush: false
     })
+    markDataFromFirebase()
     setSyncStatus('live')
     return true
   } catch (err) {
@@ -3040,7 +3078,7 @@ const closeFirebaseListeners = () => {
 
 const clearFirebaseConfig = () => {
   closeFirebaseListeners()
-  localStorage.removeItem(FIREBASE_CONFIG_KEY)
+  saveFirebaseConfig({ syncCode: '', roomId: '', lastChangeId: '', pendingPush: false })
   setSyncStatus('disconnected', '')
 }
 
@@ -3055,6 +3093,7 @@ const checkRemoteChangeHeartbeat = async () => {
     if (!res.ok) return
     const remoteChangeId = await res.json()
     if (!remoteChangeId || ownChangeIds.has(remoteChangeId) || remoteChangeId === config.lastChangeId) {
+      if (remoteChangeId) markDataFromFirebase()
       return
     }
     const check = await fetchRoomSnapshot(config)
@@ -3241,7 +3280,6 @@ document.addEventListener('visibilitychange', () => {
     checkRemoteChangeHeartbeat()
   }
 })
-
 
 // Bilingual HTML templates (English & Arabic RTL) with all TickTick features
 
@@ -4194,7 +4232,6 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('dataEyebrow')), title: escapeHtml(t
 </div>`
 }
 
-
 // Hash router, rendering, i18n, TickTick interactions (Quick-Add, Kanban, Matrix, Pomodoro, Habits) & GitHub Sync
 
 const appRoot = document.getElementById('app')
@@ -5076,12 +5113,34 @@ startReminderWatcher((dueTask) => {
 
 renderRoute()
 
-if (loadFirebaseConfig().syncCode) {
-  startFirebaseLiveSync()
+/* ---------- Boot: load from Firebase first, then reveal the app ---------- */
+
+const bootLoader = document.getElementById('boot-loader')
+const hideBootLoader = () => bootLoader?.remove()
+
+const bootSync = async () => {
+  if (!loadFirebaseConfig().syncCode) {
+    hideBootLoader()
+    return
+  }
+  const titleEl = bootLoader?.querySelector('[data-boot-title]')
+  const subEl = bootLoader?.querySelector('[data-boot-sub]')
+  if (titleEl) titleEl.textContent = t('bootLoadingTitle')
+  if (subEl) subEl.textContent = t('bootLoadingSub')
+  if (bootLoader) bootLoader.hidden = false
+  const isFirstLink = !localStorage.getItem(FIREBASE_CONFIG_KEY)
+  try {
+    await Promise.race([
+      startFirebaseLiveSync({ mergeOnFirstLink: isFirstLink }),
+      new Promise((resolve) => setTimeout(resolve, 12000))
+    ])
+  } catch (_) {}
+  hideBootLoader()
 }
+bootSync()
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-  navigator.serviceWorker.register('sw.js?v=5').catch(() => {})
+  navigator.serviceWorker.register('sw.js?v=6').catch(() => {})
 }
 
 </script>
