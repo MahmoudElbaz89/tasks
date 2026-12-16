@@ -7,6 +7,7 @@ let pendingFlashes = []
 let isSyncBusy = false
 let draggedKanbanTaskId = 0
 let wakePanelExpanded = false
+let historyCategoryFilter = 'all'
 
 const taskFilterState = {
   search: '',
@@ -173,6 +174,12 @@ const resolveRoute = (user, segments, query) => {
     return { pageTitle: t('navSummary'), activePage: 'summary', content: renderSummaryPage(user, wakePanelExpanded) }
   }
 
+  if (section === 'history') {
+    const requestedDate = query.get('date') || todayKey()
+    const dateKey = isValidDateKey(requestedDate) ? requestedDate : todayKey()
+    return { pageTitle: t('navHistory'), activePage: 'history', content: renderHistoryPage(user, dateKey, historyCategoryFilter) }
+  }
+
   if (section === 'pomodoro') {
     return { pageTitle: t('navPomodoro'), activePage: 'pomodoro', content: renderPomodoroPage(user) }
   }
@@ -216,6 +223,11 @@ const resolveRoute = (user, segments, query) => {
           renderRoute(true)
         }, 0)
       }
+    }
+    if (getCachedCloudBackups().length === 0 && navigator.onLine && loadFirebaseConfig().roomId) {
+      fetchCloudBackupsList().then((list) => {
+        if (list.length > 0 && location.hash.startsWith('#/data')) renderRoute(true)
+      })
     }
     return { pageTitle: t('navData'), activePage: 'data', content: renderDataPage(user, isSyncBusy) }
   }
@@ -354,6 +366,7 @@ const handleHabitSubmit = (form, user) => {
   const goalType = readField(form, 'habit_goal_type') || 'all'
   const goalAmount = Number(readField(form, 'habit_goal_amount')) || 1
   const goalUnit = readField(form, 'habit_goal_unit').trim()
+  const durationMinutes = Math.max(0, Math.min(480, Number(readField(form, 'habit_duration_min')) || 0))
   const startDate = readField(form, 'habit_start_date') || todayKey()
   const rawGoalDays = readField(form, 'habit_goal_days') || 'forever'
   const goalDays = rawGoalDays === 'forever' ? 'forever' : Number(rawGoalDays)
@@ -379,6 +392,7 @@ const handleHabitSubmit = (form, user) => {
     goalType,
     goalAmount,
     goalUnit,
+    durationMinutes,
     startDate,
     goalDays,
     section,
@@ -393,6 +407,15 @@ const handleEveningNoteSubmit = (form) => {
   const note = readField(form, 'evening_note')
   saveEveningNote(todayKey(), note)
   flash('success', t('msgEveningNoteSaved'))
+  renderRoute(true)
+}
+
+const handleWakeTimeSubmit = (form) => {
+  const wakeTime = readField(form, 'wake_time_input').trim()
+  const saved = setWakeUpTime(todayKey(), wakeTime)
+  if (!saved) return
+  wakePanelExpanded = true
+  flash('success', t('msgWakeRecorded', { time: saved.wakeTime }))
   renderRoute(true)
 }
 
@@ -452,6 +475,7 @@ const FORM_HANDLERS = {
   subject: handleSubjectSubmit,
   habit: handleHabitSubmit,
   'evening-note': handleEveningNoteSubmit,
+  'wake-time': handleWakeTimeSubmit,
   'pomo-settings': handlePomoSettingsSubmit,
   'firebase-sync': handleFirebaseSyncSubmit,
   profile: handleProfileSubmit
@@ -523,6 +547,55 @@ const handleFirebaseSyncNow = async () => {
 const handleFirebaseDisconnect = () => {
   clearFirebaseConfig()
   flash('success', t('msgFirebaseDisconnected'))
+  renderRoute(true)
+}
+
+const handleSaveCloudBackupNow = async () => {
+  if (isSyncBusy) return
+  isSyncBusy = true
+  renderRoute(true)
+  try {
+    const res = await saveDailyCloudBackup(true)
+    await fetchCloudBackupsList()
+    if (res.ok) flash('success', t('msgCloudBackupSaved', { date: res.dateKey || todayKey() }))
+  } finally {
+    isSyncBusy = false
+    renderRoute(true)
+  }
+}
+
+const handleRefreshCloudBackups = async () => {
+  if (isSyncBusy) return
+  isSyncBusy = true
+  renderRoute(true)
+  try {
+    await fetchCloudBackupsList()
+  } finally {
+    isSyncBusy = false
+    renderRoute(true)
+  }
+}
+
+const handleRestoreCloudBackup = async (element) => {
+  if (isSyncBusy) return
+  const dateKey = element.dataset.date || ''
+  isSyncBusy = true
+  renderRoute(true)
+  try {
+    const res = await restoreCloudBackupByDate(dateKey)
+    if (res.ok) flash('success', t('msgBackupRestored', { subjects: res.subjectsCount, tasks: res.tasksCount }))
+    else flash('error', t('errInvalidBackup'))
+  } finally {
+    isSyncBusy = false
+    renderRoute(true)
+  }
+}
+
+const handleRestoreLocalSnapshot = (element) => {
+  const snapshotId = element.dataset.id || ''
+  const res = restoreLocalSafetySnapshot(snapshotId)
+  if (res.ok) flash('success', t('msgBackupRestored', { subjects: res.subjectsCount, tasks: res.tasksCount }))
+  else flash('error', t('errInvalidBackup'))
   renderRoute(true)
 }
 
@@ -694,6 +767,9 @@ const handleToggleHabitDay = (element) => {
   const habitId = Number(element.dataset.id)
   const dateKey = element.dataset.date
   const outcome = toggleHabitCheckin(user.id, habitId, dateKey)
+  if (outcome?.loggedMinutes > 0) {
+    flash('success', t('msgHabitStudyLogged', { minutes: outcome.loggedMinutes }))
+  }
   if (outcome?.checked && outcome.habit?.autoLogPopup) {
     const existing = outcome.habit.logs?.[dateKey] || ''
     const note = window.prompt(t('habitLogPrompt', { name: outcome.habit.name }), existing)
@@ -794,6 +870,11 @@ const handleWakeUpNow = () => {
   navigate('#/summary')
 }
 
+const handleSelectHistoryCat = (element) => {
+  historyCategoryFilter = element.dataset.cat || 'all'
+  renderRoute(true)
+}
+
 const handleDeleteHabit = (user, habitId) => {
   deleteHabit(user.id, habitId)
   flash('success', t('msgHabitDeleted'))
@@ -857,6 +938,10 @@ const UI_ACTIONS = {
   'toggle-sync-code-vis': handleToggleSyncCodeVis,
   'firebase-sync-now': handleFirebaseSyncNow,
   'firebase-disconnect': handleFirebaseDisconnect,
+  'save-cloud-backup': handleSaveCloudBackupNow,
+  'refresh-cloud-backups': handleRefreshCloudBackups,
+  'restore-cloud-backup': handleRestoreCloudBackup,
+  'restore-local-snapshot': handleRestoreLocalSnapshot,
   'export-json': handleExportJson,
   'export-all-ics': handleExportAllIcs,
   'export-habits-ics': handleExportHabitsIcs,
@@ -878,6 +963,7 @@ const UI_ACTIONS = {
   'add-habit-reminder': handleAddHabitReminder,
   'remove-habit-reminder': handleRemoveHabitReminder,
   'wake-up-now': handleWakeUpNow,
+  'select-history-cat': handleSelectHistoryCat,
   'pomo-mode': handlePomoMode,
   'pomo-toggle': handlePomoToggle,
   'pomo-reset': handlePomoReset,
@@ -932,6 +1018,9 @@ const handleInput = (event) => {
   }
   if (field.matches('[data-pomo-task]') && event.type === 'change') {
     selectPomodoroTask(field.value)
+  }
+  if (field.matches('[data-history-date]') && event.type === 'change') {
+    if (isValidDateKey(field.value)) navigate(`#/history?date=${field.value}`)
   }
   if (field.matches('[data-habit-goal-type]') && event.type === 'change') {
     const amountRow = document.querySelector('[data-habit-goal-amount-row]')
@@ -1020,6 +1109,10 @@ onFirebaseStatusChange(() => {
   }
 })
 
+onFirebaseOfflineFlush((count) => {
+  showLiveToast('success', t('msgOfflineSynced', { count }))
+})
+
 onFirebaseRemoteData(() => {
   const active = document.activeElement
   const activeId = active?.id || ''
@@ -1053,6 +1146,13 @@ startReminderWatcher((reminder) => {
   }
   showLiveToast('success', t('msgReminderDue', { title: reminder.title, time: reminder.time || reminder.dueTime || '' }))
 })
+
+setInterval(() => {
+  const wakeTime = getWakeLog(todayKey()).wakeTime
+  if (!wakeTime) return
+  const text = formatAwakeBadgeText(wakeTime)
+  document.querySelectorAll('[data-awake-badge]').forEach((el) => { el.textContent = text })
+}, 60000)
 
 renderRoute()
 

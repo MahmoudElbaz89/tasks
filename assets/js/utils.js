@@ -18,6 +18,14 @@ const currentTimeHHMM = () => {
   return `${padNumber(now.getHours())}:${padNumber(now.getMinutes())}`
 }
 
+const getAwakeDurationParts = (wakeTimeHHMM) => {
+  if (!isValidTimeKey(wakeTimeHHMM)) return null
+  const [wakeHour, wakeMin] = wakeTimeHHMM.split(':').map(Number)
+  const now = new Date()
+  const diffMin = Math.max(0, (now.getHours() * 60 + now.getMinutes()) - (wakeHour * 60 + wakeMin))
+  return { hours: Math.floor(diffMin / 60), minutes: diffMin % 60 }
+}
+
 const parseDateKey = (key) => {
   const [year, month, day] = key.split('-').map(Number)
   return new Date(year, month - 1, day)

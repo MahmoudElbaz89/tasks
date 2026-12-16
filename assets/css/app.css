@@ -531,6 +531,25 @@ html[dir="rtl"] .summary-subhead { letter-spacing: 0; }
   .summary-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* ---------- Daily Activity Log & 14-Day Strip (#/history) ---------- */
+.history-nav-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.history-nav-bar input[type="date"] { min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font-size: 12px; }
+.day-strip { display: grid; grid-template-columns: repeat(14, minmax(46px, 1fr)); gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 18px; }
+.day-strip-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); color: var(--muted); font-size: 10px; font-weight: 700; transition: all .15s; }
+.day-strip-btn strong { font-size: 13px; color: var(--text); }
+.day-strip-btn .strip-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--surface-3); }
+.day-strip-btn.has-activity .strip-dot { background: var(--success); }
+.day-strip-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.day-strip-btn.active strong { color: #fff; }
+.day-strip-btn.active .strip-dot { background: #fff; }
+.timeline-list { display: grid; gap: 8px; }
+.timeline-item { display: flex; align-items: flex-start; gap: 12px; padding: 11px 13px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
+.timeline-time { font-size: 11px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 44px; padding-top: 2px; }
+.timeline-icon { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 14px; flex: 0 0 auto; }
+.timeline-body { flex: 1; min-width: 0; }
+.timeline-body strong { display: block; font-size: 12px; overflow-wrap: anywhere; }
+.timeline-body small { display: block; color: var(--muted); font-size: 10px; margin-top: 2px; }
+
 /* ---------- Boot Loader (Firebase-first startup) ---------- */
 .boot-loader { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 24px; }
 .boot-loader[hidden] { display: none; }

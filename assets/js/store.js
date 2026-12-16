@@ -2,6 +2,8 @@
 // Subjects, Habits (streaks), Focus Sessions (Pomodoro), and full JSON/Gist backup & merge.
 
 const DB_KEY = 'studyflow-db'
+const LOCAL_SNAPSHOTS_KEY = 'studyflow-safety-snapshots'
+const MAX_LOCAL_SNAPSHOTS = 5
 const DEFAULT_SUBJECT_COLOR = '#6259d9'
 const VALID_STATUSES = ['pending', 'in_progress', 'completed']
 const VALID_PRIORITIES = ['low', 'medium', 'high']
@@ -19,6 +21,7 @@ const createEmptyDb = () => ({
   pomoSettings: { ...DEFAULT_POMO_SETTINGS },
   customHabitSections: [],
   dailyWakeLogs: {},
+  activityLog: [],
   nextId: 1,
   updatedAt: ''
 })
@@ -89,6 +92,7 @@ const loadDb = () => {
     base.focusSessions = Array.isArray(base.focusSessions) ? base.focusSessions : []
     base.customHabitSections = Array.isArray(base.customHabitSections) ? base.customHabitSections : []
     base.dailyWakeLogs = base.dailyWakeLogs && typeof base.dailyWakeLogs === 'object' ? base.dailyWakeLogs : {}
+    base.activityLog = Array.isArray(base.activityLog) ? base.activityLog : []
     return base
   } catch (_) {
     return createEmptyDb()
@@ -134,6 +138,48 @@ const takeNextId = () => {
 
 const nowIso = () => new Date().toISOString()
 
+/* ---------- Daily Activity Log Engine (max 2000 events) ---------- */
+
+const MAX_ACTIVITY_ENTRIES = 2000
+
+const logActivity = (userId, { type, category, title, detail = '', minutes = 0, icon = '•', dateKey = todayKey(), time = currentTimeHHMM() }) => {
+  if (!Array.isArray(database.activityLog)) database.activityLog = []
+  database.activityLog.push({
+    id: takeNextId(),
+    userId,
+    dateKey: isValidDateKey(dateKey) ? dateKey : todayKey(),
+    time: isValidTimeKey(time) ? time : currentTimeHHMM(),
+    timestamp: nowIso(),
+    type: String(type || 'event'),
+    category: String(category || 'routine'),
+    title: String(title || '').trim().slice(0, 180),
+    detail: String(detail || '').trim().slice(0, 260),
+    minutes: Math.max(0, Math.round(Number(minutes) || 0)),
+    icon: String(icon || '•').slice(0, 4)
+  })
+  if (database.activityLog.length > MAX_ACTIVITY_ENTRIES) {
+    database.activityLog = database.activityLog.slice(-MAX_ACTIVITY_ENTRIES)
+  }
+}
+
+const getActivityLog = (userId, dateKey = '') => {
+  const list = Array.isArray(database.activityLog) ? database.activityLog : []
+  return list.filter((entry) => entry.userId === userId && (!dateKey || entry.dateKey === dateKey))
+}
+
+const getDayArchive = (userId, dateKey = todayKey()) => {
+  const safeDate = isValidDateKey(dateKey) ? dateKey : todayKey()
+  const events = getActivityLog(userId, safeDate).sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''))
+  const allTasks = getTasks(userId)
+  const completedTasks = allTasks.filter((task) => task.status === 'completed' && task.completedAt?.slice(0, 10) === safeDate)
+  const scheduledHabits = getHabits(userId).map(ensureHabitDefaults).filter((habit) => isHabitScheduledOnDate(habit, safeDate))
+  const completedHabits = scheduledHabits.filter((habit) => (habit.checkins || []).includes(safeDate))
+  const missedHabits = scheduledHabits.filter((habit) => !(habit.checkins || []).includes(safeDate))
+  const focusMinutes = getFocusMinutesForDate(userId, safeDate)
+  const wakeLog = getWakeLog(safeDate)
+  return { dateKey: safeDate, wakeLog, events, completedTasks, scheduledHabits, completedHabits, missedHabits, focusMinutes }
+}
+
 /* ---------- Local profile ---------- */
 
 const getCurrentUser = () => database.profile
@@ -157,6 +203,7 @@ const saveSubject = (userId, subjectId, { name, description, color }) => {
     Object.assign(existing, { name, description, color, updatedAt: nowIso() })
   } else {
     database.subjects.push({ id: takeNextId(), userId, name, description, color, createdAt: nowIso(), updatedAt: nowIso() })
+    logActivity(userId, { type: 'subject_add', category: 'tasks', title: name, icon: '▤' })
   }
   saveDb()
 }
@@ -289,6 +336,7 @@ const saveTask = (userId, taskId, fields) => {
     updatedAt: stamp
   })
   database.tasks.push(created)
+  logActivity(userId, { type: 'task_add', category: 'tasks', title: created.title, detail: getSubjectName(userId, created.subjectId), icon: '＋' })
   saveDb()
   return created
 }
@@ -303,6 +351,9 @@ const setTaskStatus = (userId, taskId, nextStatus) => {
   let spawned = null
   if (!wasCompleted && nextStatus === 'completed') {
     spawned = spawnNextRecurringTask(task)
+    logActivity(userId, { type: 'task_done', category: 'tasks', title: task.title, detail: getSubjectName(userId, task.subjectId), icon: '✓' })
+  } else if (nextStatus === 'in_progress') {
+    logActivity(userId, { type: 'task_stage', category: 'tasks', title: task.title, icon: '▶' })
   }
   saveDb()
   return { task, spawned }
@@ -331,6 +382,9 @@ const toggleSubtaskStatus = (userId, taskId, subtaskId) => {
   if (!sub) return null
   sub.done = !sub.done
   task.updatedAt = nowIso()
+  if (sub.done) {
+    logActivity(userId, { type: 'subtask_done', category: 'tasks', title: sub.title, detail: task.title, icon: '☑' })
+  }
   saveDb()
   return task
 }
@@ -343,7 +397,11 @@ const markTaskReminded = (userId, taskId) => {
 }
 
 const deleteTask = (userId, taskId) => {
+  const existing = getTask(userId, taskId)
   database.tasks = database.tasks.filter((task) => !(task.userId === userId && task.id === taskId))
+  if (existing) {
+    logActivity(userId, { type: 'task_delete', category: 'tasks', title: existing.title, icon: '🗑' })
+  }
   saveDb()
 }
 
@@ -391,6 +449,7 @@ const ensureHabitDefaults = (habit) => {
     goalType: habit?.goalType === 'amount' ? 'amount' : 'all',
     goalAmount: Math.max(1, Math.min(9999, Number(habit?.goalAmount) || 1)),
     goalUnit: String(habit?.goalUnit || '').trim().slice(0, 24),
+    durationMinutes: Math.max(0, Math.min(480, Math.round(Number(habit?.durationMinutes) || 0))),
     startDate: rawStart,
     goalDays,
     section: String(habit?.section || 'others').trim().slice(0, 40) || 'others',
@@ -476,8 +535,41 @@ const toggleHabitCheckin = (userId, habitId, dateKey = todayKey()) => {
   else set.delete(dateKey)
   habit.checkins = [...set].sort()
   habit.updatedAt = nowIso()
+
+  // Sync habit study duration with daily focusSessions (add on check, remove on uncheck)
+  database.focusSessions = database.focusSessions.filter(
+    (session) => !(session.userId === userId && session.habitId === habit.id && (session.dateKey || session.completedAt?.slice(0, 10)) === dateKey)
+  )
+  const durationMin = Math.max(0, Math.round(Number(habit.durationMinutes) || 0))
+  let loggedMinutes = 0
+  if (nowChecked && durationMin > 0) {
+    database.focusSessions.push({
+      id: takeNextId(),
+      userId,
+      taskId: null,
+      subjectId: null,
+      habitId: habit.id,
+      taskTitle: `${habit.icon} ${habit.name}`,
+      durationMinutes: durationMin,
+      mode: 'habit',
+      dateKey,
+      completedAt: nowIso()
+    })
+    loggedMinutes = durationMin
+  }
+  if (nowChecked) {
+    logActivity(userId, {
+      type: 'habit_done',
+      category: 'habits',
+      title: habit.name,
+      minutes: loggedMinutes,
+      icon: habit.icon || '🔥',
+      dateKey
+    })
+  }
+
   saveDb()
-  return { habit, checked: nowChecked }
+  return { habit, checked: nowChecked, loggedMinutes }
 }
 
 const saveHabitLog = (userId, habitId, dateKey, note) => {
@@ -485,8 +577,12 @@ const saveHabitLog = (userId, habitId, dateKey, note) => {
   if (!habit || !isValidDateKey(dateKey)) return null
   if (!habit.logs || typeof habit.logs !== 'object') habit.logs = {}
   const cleanNote = String(note || '').trim().slice(0, 300)
-  if (cleanNote) habit.logs[dateKey] = cleanNote
-  else delete habit.logs[dateKey]
+  if (cleanNote) {
+    habit.logs[dateKey] = cleanNote
+    logActivity(userId, { type: 'habit_log', category: 'habits', title: habit.name, detail: cleanNote, icon: '📝', dateKey })
+  } else {
+    delete habit.logs[dateKey]
+  }
   habit.updatedAt = nowIso()
   saveDb()
   return habit
@@ -497,19 +593,26 @@ const getWakeLog = (dateKey = todayKey()) => {
   return logs[dateKey] || { wakeTime: '', eveningNote: '' }
 }
 
-const recordWakeUpNow = (dateKey = todayKey()) => {
+const setWakeUpTime = (dateKey = todayKey(), timeHHMM = currentTimeHHMM()) => {
+  if (!isValidTimeKey(timeHHMM)) return null
   if (!database.dailyWakeLogs || typeof database.dailyWakeLogs !== 'object') database.dailyWakeLogs = {}
   const existing = database.dailyWakeLogs[dateKey] || {}
-  const wakeTime = currentTimeHHMM()
-  database.dailyWakeLogs[dateKey] = { ...existing, wakeTime, wokenAt: nowIso() }
+  database.dailyWakeLogs[dateKey] = { ...existing, wakeTime: timeHHMM, wokenAt: nowIso() }
+  logActivity(database.profile.id, { type: 'wake_up', category: 'routine', title: timeHHMM, icon: '☀️', dateKey, time: timeHHMM })
   saveDb()
   return database.dailyWakeLogs[dateKey]
 }
 
+const recordWakeUpNow = (dateKey = todayKey()) => setWakeUpTime(dateKey, currentTimeHHMM())
+
 const saveEveningNote = (dateKey, note) => {
   if (!database.dailyWakeLogs || typeof database.dailyWakeLogs !== 'object') database.dailyWakeLogs = {}
   const existing = database.dailyWakeLogs[dateKey] || {}
-  database.dailyWakeLogs[dateKey] = { ...existing, eveningNote: String(note || '').trim().slice(0, 1000) }
+  const cleanNote = String(note || '').trim().slice(0, 1000)
+  database.dailyWakeLogs[dateKey] = { ...existing, eveningNote: cleanNote }
+  if (cleanNote) {
+    logActivity(database.profile.id, { type: 'evening_note', category: 'routine', title: cleanNote.slice(0, 120), icon: '🌙', dateKey })
+  }
   saveDb()
   return database.dailyWakeLogs[dateKey]
 }
@@ -578,6 +681,14 @@ const recordFocusSession = (userId, { taskId, durationMinutes, mode = 'pomo' }) 
     completedAt: nowIso()
   }
   database.focusSessions.push(entry)
+  logActivity(userId, {
+    type: 'focus_session',
+    category: 'focus',
+    title: entry.taskTitle || 'Pomodoro',
+    minutes: entry.durationMinutes,
+    icon: '🍅',
+    dateKey: entry.dateKey
+  })
   saveDb()
   return entry
 }
@@ -615,6 +726,43 @@ const exportBackupPayload = () => ({
   exportedAt: nowIso(),
   data: JSON.parse(JSON.stringify(database))
 })
+
+/* ---------- Automatic Local Safety Snapshots (last 5) ---------- */
+
+const getLocalSafetySnapshots = () => {
+  try {
+    const raw = localStorage.getItem(LOCAL_SNAPSHOTS_KEY)
+    const list = raw ? JSON.parse(raw) : []
+    return Array.isArray(list) ? list : []
+  } catch (_) {
+    return []
+  }
+}
+
+const createLocalSafetySnapshot = (reason = 'auto') => {
+  if (!hasAnyWorkspaceItems()) return null
+  const existing = getLocalSafetySnapshots()
+  const entry = {
+    id: `snap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    reason,
+    savedAt: nowIso(),
+    tasksCount: database.tasks.length,
+    habitsCount: database.habits.length,
+    subjectsCount: database.subjects.length,
+    payload: exportBackupPayload()
+  }
+  const updated = [entry, ...existing].slice(0, MAX_LOCAL_SNAPSHOTS)
+  try {
+    localStorage.setItem(LOCAL_SNAPSHOTS_KEY, JSON.stringify(updated))
+  } catch (_) {}
+  return entry
+}
+
+const restoreLocalSafetySnapshot = (snapshotId) => {
+  const found = getLocalSafetySnapshots().find((item) => item.id === snapshotId)
+  if (!found?.payload) return { ok: false }
+  return importBackupPayload(found.payload, 'replace', { skipSnapshot: true })
+}
 
 const sanitizeSubjectRecord = (raw, userId, fallbackId) => {
   if (!raw || typeof raw !== 'object') return null
@@ -693,9 +841,10 @@ const sanitizeFocusSessionRecord = (raw, userId, fallbackId) => {
     userId,
     taskId: Number(raw.taskId) || null,
     subjectId: Number(raw.subjectId) || null,
+    habitId: Number(raw.habitId) || null,
     taskTitle: String(raw.taskTitle ?? '').trim().slice(0, 180),
     durationMinutes,
-    mode: raw.mode === 'stopwatch' ? 'stopwatch' : 'pomo',
+    mode: ['pomo', 'stopwatch', 'habit'].includes(raw.mode) ? raw.mode : 'pomo',
     dateKey: isValidDateKey(rawDateKey) ? rawDateKey : todayKey(),
     completedAt
   }
@@ -771,7 +920,23 @@ const normalizeBackupPayload = (rawPayload, targetUserId) => {
     .map((s) => String(s || '').trim().slice(0, 32))
     .filter(Boolean)
   const dailyWakeLogs = source.dailyWakeLogs && typeof source.dailyWakeLogs === 'object' ? source.dailyWakeLogs : {}
-  return { profileName: importedName, subjects, tasks, habits, focusSessions, pomoSettings, customHabitSections, dailyWakeLogs }
+  const activityLog = coerceToArray(source.activityLog)
+    .filter((item) => item && typeof item === 'object' && item.dateKey)
+    .map((item) => ({
+      id: Number(item.id) > 0 ? Number(item.id) : seq++,
+      userId: targetUserId,
+      dateKey: isValidDateKey(item.dateKey) ? item.dateKey : todayKey(),
+      time: isValidTimeKey(item.time) ? item.time : '00:00',
+      timestamp: typeof item.timestamp === 'string' ? item.timestamp : nowIso(),
+      type: String(item.type || 'event'),
+      category: String(item.category || 'routine'),
+      title: String(item.title || '').slice(0, 180),
+      detail: String(item.detail || '').slice(0, 260),
+      minutes: Math.max(0, Math.round(Number(item.minutes) || 0)),
+      icon: String(item.icon || '•').slice(0, 4)
+    }))
+    .slice(-MAX_ACTIVITY_ENTRIES)
+  return { profileName: importedName, subjects, tasks, habits, focusSessions, pomoSettings, customHabitSections, dailyWakeLogs, activityLog }
 }
 
 const importBackupPayload = (payload, mode = 'merge', options = {}) => {
@@ -787,19 +952,32 @@ const importBackupPayload = (payload, mode = 'merge', options = {}) => {
   }
 
   if (mode === 'replace') {
+    if (!options.skipSnapshot) createLocalSafetySnapshot(options.snapshotReason || 'before-replace')
+
+    // Preserve local history & daily wake logs (union merge) so past days are NEVER wiped accidentally
+    const mergedWakeLogs = { ...(database.dailyWakeLogs || {}), ...(normalized.dailyWakeLogs || {}) }
+    const mergedActivity = Array.isArray(database.activityLog) ? [...database.activityLog] : []
+    ;(normalized.activityLog || []).forEach((incoming) => {
+      const dup = mergedActivity.some((ex) => ex.timestamp === incoming.timestamp && ex.type === incoming.type && ex.title === incoming.title)
+      if (!dup) mergedActivity.push(incoming)
+    })
+    const trimmedActivity = mergedActivity.slice(-MAX_ACTIVITY_ENTRIES)
+
     const maxId = [
       ...normalized.subjects,
       ...normalized.tasks,
       ...normalized.habits,
-      ...normalized.focusSessions
-    ].reduce((max, item) => Math.max(max, item.id), userId)
+      ...normalized.focusSessions,
+      ...trimmedActivity
+    ].reduce((max, item) => Math.max(max, item.id || 0), userId)
 
     database.subjects = normalized.subjects
     database.tasks = normalized.tasks
     database.habits = normalized.habits
     database.focusSessions = normalized.focusSessions
-    database.customHabitSections = normalized.customHabitSections || []
-    database.dailyWakeLogs = normalized.dailyWakeLogs || {}
+    database.customHabitSections = [...new Set([...(database.customHabitSections || []), ...(normalized.customHabitSections || [])])]
+    database.dailyWakeLogs = mergedWakeLogs
+    database.activityLog = trimmedActivity
     database.nextId = maxId + 1
     saveDb({ silent: Boolean(options.silent), updatedAt: options.remoteUpdatedAt })
     return {
@@ -869,6 +1047,14 @@ const importBackupPayload = (payload, mode = 'merge', options = {}) => {
 
   database.customHabitSections = [...new Set([...(database.customHabitSections || []), ...(normalized.customHabitSections || [])])]
   database.dailyWakeLogs = { ...(normalized.dailyWakeLogs || {}), ...(database.dailyWakeLogs || {}) }
+  if (!Array.isArray(database.activityLog)) database.activityLog = []
+  ;(normalized.activityLog || []).forEach((incoming) => {
+    const dup = database.activityLog.some((ex) => ex.timestamp === incoming.timestamp && ex.type === incoming.type && ex.title === incoming.title)
+    if (!dup) database.activityLog.push({ ...incoming, id: takeNextId(), userId })
+  })
+  if (database.activityLog.length > MAX_ACTIVITY_ENTRIES) {
+    database.activityLog = database.activityLog.slice(-MAX_ACTIVITY_ENTRIES)
+  }
 
   saveDb({ silent: Boolean(options.silent) })
   return {

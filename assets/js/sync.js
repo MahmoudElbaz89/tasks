@@ -30,7 +30,9 @@ const createDefaultFirebaseConfig = () => ({
   roomId: SHARED_ROOM_ID,
   lastChangeId: '',
   lastSyncedAt: '',
-  pendingPush: false
+  lastDailyBackupDate: '',
+  pendingPush: false,
+  pendingChangesCount: 0
 })
 
 const loadFirebaseConfig = () => {
@@ -101,13 +103,24 @@ const firebaseLiveState = {
 
 let statusChangeCallback = null
 let remoteDataAppliedCallback = null
+let offlineFlushedCallback = null
 let activeRealtimeUnsub = null
 let activeEventSource = null
 let heartbeatTimer = null
+let offlineRetryTimer = null
 let pushDebounceTimer = null
 let isApplyingRemote = false
 let isPushingNow = false
 const ownChangeIds = new Set()
+
+const onFirebaseOfflineFlush = (callback) => {
+  offlineFlushedCallback = callback
+}
+
+const getPendingOfflineCount = () => {
+  const cfg = loadFirebaseConfig()
+  return cfg.pendingPush ? Math.max(1, Number(cfg.pendingChangesCount) || 0) : 0
+}
 
 // Where the data on screen currently comes from: 'firebase' (loaded/confirmed from DB) or 'local' (offline cache only)
 let lastDataSource = 'local'
@@ -136,6 +149,11 @@ const setSyncStatus = (status, detail = '') => {
 
 const getRoomEndpoint = (config) => `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}.json`
 const getChangeIdEndpoint = (config) => `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}/changeId.json`
+const getBackupsEndpoint = (config, dateKey = '') => dateKey
+  ? `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}/backups/${dateKey}.json`
+  : `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}/backups.json`
+const getDayHistoryEndpoint = (config, dateKey) =>
+  `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}/days/${dateKey}.json`
 
 const deriveRoomId = async (syncCode) => {
   const clean = normalizeSyncCode(syncCode)
@@ -159,7 +177,13 @@ const buildCloudEnvelope = (changeId) => {
   }
 }
 
-const applyRemoteEnvelope = (envelope, { force = false, mode = 'replace' } = {}) => {
+const isEnvelopeEffectivelyEmpty = (envelope) => {
+  const normalized = normalizeBackupPayload(envelope, getCurrentUser().id)
+  if (!normalized) return true
+  return normalized.subjects.length === 0 && normalized.tasks.length === 0 && normalized.habits.length === 0
+}
+
+const applyRemoteEnvelope = (envelope, { force = false, mode = 'replace', allowEmpty = false } = {}) => {
   if (!envelope || typeof envelope !== 'object') return false
   const remoteChangeId = envelope.changeId || ''
 
@@ -170,10 +194,17 @@ const applyRemoteEnvelope = (envelope, { force = false, mode = 'replace' } = {})
     if (remoteChangeId && remoteChangeId === lastApplied) return false
   }
 
+  // Empty-Overwrite Guard: NEVER let an empty cloud room wipe existing local user data!
+  if (!allowEmpty && mode === 'replace' && hasAnyWorkspaceItems() && isEnvelopeEffectivelyEmpty(envelope)) {
+    scheduleRealtimePush()
+    return false
+  }
+
   isApplyingRemote = true
   try {
     const result = importBackupPayload(envelope, mode, {
       silent: true,
+      snapshotReason: 'cloud-sync',
       remoteUpdatedAt: envelope.updatedAt || nowIso()
     })
     if (!result.ok) return false
@@ -181,7 +212,8 @@ const applyRemoteEnvelope = (envelope, { force = false, mode = 'replace' } = {})
     saveFirebaseConfig({
       lastChangeId: remoteChangeId || generateChangeId(),
       lastSyncedAt: nowIso(),
-      pendingPush: false
+      pendingPush: false,
+      pendingChangesCount: 0
     })
     if (remoteDataAppliedCallback) remoteDataAppliedCallback(result)
     return true
@@ -208,8 +240,9 @@ const pushToFirebaseNow = async () => {
 
   try {
     const envelope = buildCloudEnvelope(changeId)
+    // Use PATCH (not PUT!) so child nodes /backups/* and /days/* are NEVER wiped!
     const response = await fetch(getRoomEndpoint(config), {
-      method: 'PUT',
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(envelope)
     })
@@ -221,14 +254,18 @@ const pushToFirebaseNow = async () => {
       setSyncStatus('error', `HTTP ${response.status}`)
       return false
     }
+    const flushedCount = config.pendingPush ? Math.max(1, Number(config.pendingChangesCount) || 0) : 0
     saveFirebaseConfig({
       lastChangeId: changeId,
       lastSyncedAt: nowIso(),
-      pendingPush: false
+      pendingPush: false,
+      pendingChangesCount: 0
     })
     markDataFromFirebase()
     setSyncStatus('live')
-    return true
+    syncTodayDayJsonToCloud().catch(() => {})
+    ensureDailyCloudBackup().catch(() => {})
+    return { ok: true, flushedCount }
   } catch (err) {
     saveFirebaseConfig({ pendingPush: true })
     setSyncStatus(navigator.onLine ? 'error' : 'offline', err?.message || '')
@@ -381,16 +418,21 @@ const startFirebaseLiveSync = async ({ mergeOnFirstLink = false } = {}) => {
     if (!check.ok) return check
 
     const remote = check.remote
-    if (!remote) {
-      await pushToFirebaseNow()
+    if (!remote || (!remote.payloadJson && !remote.data)) {
+      if (hasAnyWorkspaceItems()) await pushToFirebaseNow()
     } else if (mergeOnFirstLink && hasAnyWorkspaceItems()) {
       // First time linking a device that already has local tasks: merge both and push unified state!
       applyRemoteEnvelope(remote, { force: true, mode: 'merge' })
       await pushToFirebaseNow()
     } else if (activeConfig.pendingPush) {
-      // Device edited while offline: merge with remote then push
-      applyRemoteEnvelope(remote, { force: true, mode: 'merge' })
-      await pushToFirebaseNow()
+      // Device edited while offline: if no other device edited Firebase, push local directly to preserve deletes!
+      const pendingCount = Math.max(1, Number(activeConfig.pendingChangesCount) || 0)
+      const remoteChangedElsewhere = Boolean(remote.changeId && activeConfig.lastChangeId && remote.changeId !== activeConfig.lastChangeId)
+      if (remoteChangedElsewhere) {
+        applyRemoteEnvelope(remote, { force: true, mode: 'merge' })
+      }
+      const pushed = await pushToFirebaseNow()
+      if (pushed && offlineFlushedCallback) offlineFlushedCallback(pendingCount)
     } else {
       // Database is Source of Truth: pull remote state unconditionally!
       applyRemoteEnvelope(remote, { force: true, mode: 'replace' })
@@ -398,6 +440,7 @@ const startFirebaseLiveSync = async ({ mergeOnFirstLink = false } = {}) => {
 
     setSyncStatus('live')
     attachLiveListeners(loadFirebaseConfig())
+    ensureDailyCloudBackup().catch(() => {})
     return { ok: true }
   } catch (err) {
     setSyncStatus(navigator.onLine ? 'error' : 'offline', err?.message || '')
@@ -434,6 +477,113 @@ const forcePullFromFirebase = async () => {
   return { ok: true }
 }
 
+/* ---------- Per-Day Independent History JSON & 14-Day Cloud Backups ---------- */
+
+const MAX_CLOUD_BACKUP_DAYS = 14
+let cachedCloudBackups = []
+
+const getCachedCloudBackups = () => cachedCloudBackups
+
+const syncTodayDayJsonToCloud = async (dateKey = todayKey()) => {
+  const config = loadFirebaseConfig()
+  if (!config.roomId || !navigator.onLine) return false
+  const archive = getDayArchive(getCurrentUser().id, dateKey)
+  const dayPayload = {
+    dateKey,
+    updatedAt: nowIso(),
+    wakeLog: archive.wakeLog,
+    focusMinutes: archive.focusMinutes,
+    completedTasks: archive.completedTasks.map((tk) => ({ id: tk.id, title: tk.title, completedAt: tk.completedAt })),
+    completedHabits: archive.completedHabits.map((h) => ({ id: h.id, name: h.name, icon: h.icon })),
+    events: archive.events
+  }
+  const response = await fetch(getDayHistoryEndpoint(config, dateKey), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(dayPayload)
+  })
+  return response.ok
+}
+
+const saveDailyCloudBackup = async (force = false) => {
+  const config = loadFirebaseConfig()
+  if (!config.roomId || !navigator.onLine || !hasAnyWorkspaceItems()) return { ok: false }
+  const today = todayKey()
+  if (!force && config.lastDailyBackupDate === today) return { ok: true, skipped: true }
+
+  const backupEnvelope = {
+    dateKey: today,
+    savedAt: nowIso(),
+    tasksCount: getTasks(getCurrentUser().id).length,
+    habitsCount: getHabits(getCurrentUser().id).length,
+    subjectsCount: getSubjects(getCurrentUser().id).length,
+    payloadJson: JSON.stringify(exportBackupPayload())
+  }
+  const response = await fetch(getBackupsEndpoint(config, today), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(backupEnvelope)
+  })
+  if (!response.ok) return { ok: false }
+
+  saveFirebaseConfig({ lastDailyBackupDate: today })
+  // Prune cloud backups older than 14 days
+  try {
+    const listRes = await fetch(`${getBackupsEndpoint(config)}?shallow=true`, { cache: 'no-store' })
+    if (listRes.ok) {
+      const keysObj = await listRes.json()
+      const dates = Object.keys(keysObj || {}).filter(isValidDateKey).sort()
+      if (dates.length > MAX_CLOUD_BACKUP_DAYS) {
+        const toDelete = dates.slice(0, dates.length - MAX_CLOUD_BACKUP_DAYS)
+        await Promise.all(toDelete.map((oldDate) => fetch(getBackupsEndpoint(config, oldDate), { method: 'DELETE' })))
+      }
+    }
+  } catch (_) {}
+  return { ok: true, dateKey: today }
+}
+
+const ensureDailyCloudBackup = () => saveDailyCloudBackup(false)
+
+const fetchCloudBackupsList = async () => {
+  const config = loadFirebaseConfig()
+  if (!config.roomId || !navigator.onLine) return []
+  try {
+    const res = await fetch(`${getBackupsEndpoint(config)}?t=${Date.now()}`, { cache: 'no-store' })
+    if (!res.ok) return []
+    const obj = await res.json()
+    if (!obj || typeof obj !== 'object') {
+      cachedCloudBackups = []
+      return []
+    }
+    cachedCloudBackups = Object.entries(obj)
+      .filter(([dateKey, val]) => isValidDateKey(dateKey) && val && typeof val === 'object')
+      .map(([dateKey, val]) => ({
+        dateKey,
+        savedAt: val.savedAt || '',
+        tasksCount: Number(val.tasksCount) || 0,
+        habitsCount: Number(val.habitsCount) || 0,
+        subjectsCount: Number(val.subjectsCount) || 0
+      }))
+      .sort((a, b) => b.dateKey.localeCompare(a.dateKey))
+    return cachedCloudBackups
+  } catch (_) {
+    return []
+  }
+}
+
+const restoreCloudBackupByDate = async (dateKey) => {
+  const config = loadFirebaseConfig()
+  if (!config.roomId || !isValidDateKey(dateKey)) return { ok: false }
+  const res = await fetch(`${getBackupsEndpoint(config, dateKey)}?t=${Date.now()}`, { cache: 'no-store' })
+  if (!res.ok) return { ok: false }
+  const entry = await res.json()
+  if (!entry) return { ok: false }
+  const restored = importBackupPayload(entry, 'replace', { snapshotReason: 'before-cloud-restore' })
+  if (!restored.ok) return { ok: false }
+  await pushToFirebaseNow()
+  return restored
+}
+
 /* ---------- Instant Pairing Link Helper ---------- */
 
 const createPairingLink = () => {
@@ -465,6 +615,16 @@ const scheduleRealtimePush = () => {
   if (isApplyingRemote) return
   const config = loadFirebaseConfig()
   if (!config.roomId || !config.syncCode) return
+
+  // Mark pending immediately BEFORE debounce so closing the tab right away never loses an offline edit
+  const nextCount = (Number(config.pendingChangesCount) || 0) + 1
+  saveFirebaseConfig({ pendingPush: true, pendingChangesCount: nextCount })
+
+  if (!navigator.onLine) {
+    setSyncStatus('offline')
+    return
+  }
+
   if (pushDebounceTimer) clearTimeout(pushDebounceTimer)
   pushDebounceTimer = setTimeout(() => {
     pushToFirebaseNow()
@@ -472,6 +632,14 @@ const scheduleRealtimePush = () => {
 }
 
 onDbSaved(scheduleRealtimePush)
+
+const retryPendingOfflineSync = () => {
+  const cfg = loadFirebaseConfig()
+  if (!cfg.syncCode || !cfg.pendingPush || !navigator.onLine || isPushingNow) return
+  startFirebaseLiveSync()
+}
+
+offlineRetryTimer = setInterval(retryPendingOfflineSync, 6000)
 
 window.addEventListener('online', () => {
   if (loadFirebaseConfig().syncCode) startFirebaseLiveSync()
@@ -482,11 +650,16 @@ window.addEventListener('offline', () => {
 })
 
 window.addEventListener('focus', () => {
-  if (loadFirebaseConfig().roomId) checkRemoteChangeHeartbeat()
+  const cfg = loadFirebaseConfig()
+  if (!cfg.roomId) return
+  if (cfg.pendingPush && navigator.onLine) startFirebaseLiveSync()
+  else checkRemoteChangeHeartbeat()
 })
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && loadFirebaseConfig().roomId) {
-    checkRemoteChangeHeartbeat()
-  }
+  if (document.visibilityState !== 'visible') return
+  const cfg = loadFirebaseConfig()
+  if (!cfg.roomId) return
+  if (cfg.pendingPush && navigator.onLine) startFirebaseLiveSync()
+  else checkRemoteChangeHeartbeat()
 })

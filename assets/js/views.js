@@ -5,6 +5,7 @@ const SUBJECT_DEFAULT_COLOR = '#6259d9'
 const getNavItems = () => [
   { page: 'dashboard', href: '#/dashboard', icon: '⌂', label: t('navDashboard') },
   { page: 'summary', href: '#/summary', icon: '☀', label: t('navSummary') },
+  { page: 'history', href: '#/history', icon: '⏱', label: t('navHistory') },
   { page: 'tasks', href: '#/tasks', icon: '☷', label: t('navTasks') },
   { page: 'matrix', href: '#/matrix', icon: '⊞', label: t('navMatrix') },
   { page: 'pomodoro', href: '#/pomodoro', icon: '◷', label: t('navPomodoro'), hasPomoBadge: true },
@@ -66,6 +67,19 @@ const renderPanelHeader = ({ title, subtitle, side = '' }) => `<div class="panel
 
 const renderAddTaskButton = () => `<a class="btn btn-primary" href="#/tasks/new">＋ ${escapeHtml(t('addTaskBtn'))}</a>`
 
+const formatAwakeBadgeText = (wakeTime) => {
+  const parts = getAwakeDurationParts(wakeTime)
+  if (!parts) return ''
+  if (parts.hours > 0) return t('awakeSinceShort', { time: wakeTime, hours: parts.hours, minutes: parts.minutes })
+  return t('awakeSinceMinsOnly', { time: wakeTime, minutes: parts.minutes })
+}
+
+const renderAwakeBadge = (wakeTime) => {
+  const text = formatAwakeBadgeText(wakeTime)
+  if (!text) return ''
+  return `<a class="pill pill-progress" href="#/summary" data-awake-badge>${escapeHtml(text)}</a>`
+}
+
 const renderTagChips = (tags) => {
   if (!tags || tags.length === 0) return ''
   return `<div class="tag-list">${tags.map((tag) => `<button type="button" class="tag-chip" data-action="select-tag" data-tag="${escapeHtml(tag)}">#${escapeHtml(tag)}</button>`).join('')}</div>`
@@ -83,7 +97,11 @@ const getSyncBadgeMeta = () => {
   const suffix = tag ? ` · ${tag}` : ''
   if (status === 'live') return { label: `${t('syncBadgeLive')}${suffix}`, css: 'is-live' }
   if (status === 'syncing' || status === 'connecting') return { label: `${t('syncBadgeSyncing')}${suffix}`, css: '' }
-  if (status === 'offline') return { label: `${t('syncBadgeOffline')}${suffix}`, css: '' }
+  if (status === 'offline') {
+    const pendingCount = getPendingOfflineCount()
+    const offlineText = pendingCount > 0 ? t('syncBadgeOfflinePending', { count: pendingCount }) : t('syncBadgeOffline')
+    return { label: `${offlineText}${suffix}`, css: pendingCount > 0 ? 'is-warn' : '' }
+  }
   if (status === 'rules_blocked') return { label: t('syncBadgeRules'), css: 'is-warn' }
   if (status === 'error') return { label: t('syncBadgeError'), css: 'is-warn' }
   return { label: t('syncBadgeOff'), css: '' }
@@ -216,9 +234,11 @@ const renderDashboard = (user) => {
     }).join('')
 
   const shownFirstName = firstName(displayUserName(user))
+  const todayWake = getWakeLog(today)
+  const awakeBadgeHtml = renderAwakeBadge(todayWake.wakeTime)
 
   return `
-${renderPageHeading({ eyebrow: `${escapeHtml(t('dashEyebrow'))} <span>✦</span>`, title: escapeHtml(t('dashGreeting', { name: shownFirstName })), text: escapeHtml(t('dashSubtitle')), action: `<a class="btn btn-primary" href="#/tasks/new"><span>＋</span> ${escapeHtml(t('addStudyTask'))}</a>` })}
+${renderPageHeading({ eyebrow: `${escapeHtml(t('dashEyebrow'))} <span>✦</span>`, title: escapeHtml(t('dashGreeting', { name: shownFirstName })), text: escapeHtml(t('dashSubtitle')), action: `<div class="table-actions">${awakeBadgeHtml}<a class="btn btn-primary" href="#/tasks/new"><span>＋</span> ${escapeHtml(t('addStudyTask'))}</a></div>` })}
 <section class="stats-grid">${statCards}</section>
 <div class="dashboard-grid">
   <div>
@@ -604,7 +624,10 @@ const renderPomodoroPage = (user) => {
 
   const historyHtml = todaySessions.length === 0
     ? `<p style="color:var(--muted);font-size:11px;margin:12px 0 0">${escapeHtml(t('pomoHistoryEmpty'))}</p>`
-    : `<div class="pomo-log-list">${todaySessions.slice(0, 8).map((item) => `<div class="pomo-log-row"><div><strong>${escapeHtml(item.taskTitle || t('pomoGeneralFocus'))}</strong><span class="table-sub">${escapeHtml(item.mode === 'stopwatch' ? t('pomoStopwatchBadge') : t('pomoTimerBadge'))}</span></div><span class="pill pill-completed">🍅 ${escapeHtml(t('pomoSessionItem', { minutes: item.durationMinutes }))}</span></div>`).join('')}</div>`
+    : `<div class="pomo-log-list">${todaySessions.slice(0, 8).map((item) => {
+      const modeLabel = item.mode === 'stopwatch' ? t('pomoStopwatchBadge') : (item.mode === 'habit' ? t('pomoHabitBadge') : t('pomoTimerBadge'))
+      return `<div class="pomo-log-row"><div><strong>${escapeHtml(item.taskTitle || t('pomoGeneralFocus'))}</strong><span class="table-sub">${escapeHtml(modeLabel)}</span></div><span class="pill pill-completed">🍅 ${escapeHtml(t('pomoSessionItem', { minutes: item.durationMinutes }))}</span></div>`
+    }).join('')}</div>`
 
   return `
 ${renderPageHeading({ eyebrow: escapeHtml(t('pomoEyebrow')), title: escapeHtml(t('pomoTitle')), text: escapeHtml(t('pomoSubtitle')) })}
@@ -709,6 +732,9 @@ const renderHabitCard = (habit) => {
   const goalPill = clean.goalType === 'amount'
     ? `<span class="pill">🎯 ${escapeHtml(String(clean.goalAmount))} ${escapeHtml(clean.goalUnit)}</span>`
     : ''
+  const durationPill = clean.durationMinutes > 0
+    ? `<span class="pill pill-completed">${escapeHtml(t('habitDurationBadge', { minutes: clean.durationMinutes }))}</span>`
+    : ''
   const restPill = !scheduledToday ? `<span class="pill">${escapeHtml(t('habitNotScheduledToday'))}</span>` : ''
 
   return `<article class="habit-card reveal">
@@ -720,7 +746,7 @@ const renderHabitCard = (habit) => {
       </div>
       <span class="pill pill-medium">${escapeHtml(t('habitStreakBadge', { count: stats.currentStreak }))}</span>
     </div>
-    <div class="habit-meta-pills">${sectionPill}${reminderPills}${goalPill}${restPill}</div>
+    <div class="habit-meta-pills">${sectionPill}${durationPill}${reminderPills}${goalPill}${restPill}</div>
     ${todayLog ? `<p style="margin:8px 0 0;font-size:11px;color:var(--muted)">📝 ${escapeHtml(todayLog)}</p>` : ''}
     <div class="habit-week">${dayButtons}</div>
     <div class="subject-actions">
@@ -849,6 +875,12 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('habitsEyebrow')), title: escapeHtml
       </div>
     </div>
     <div class="setting-list-row">
+      <label for="habit_duration_min">${escapeHtml(t('habitDurationLabel'))}</label>
+      <div class="setting-list-control">
+        <input id="habit_duration_min" name="habit_duration_min" type="number" min="0" max="480" style="width:110px" placeholder="${escapeHtml(t('habitDurationPlaceholder'))}" value="${values.durationMinutes || 0}">
+      </div>
+    </div>
+    <div class="setting-list-row">
       <label for="habit_start_date">${escapeHtml(t('habitStartDateLabel'))}</label>
       <div class="setting-list-control">
         <input id="habit_start_date" name="habit_start_date" type="date" value="${escapeHtml(values.startDate)}">
@@ -893,19 +925,40 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('habitsEyebrow')), title: escapeHtml
 
 /* ---------- Daily Summary & Wake-Up Routine (#/summary) ---------- */
 
-const renderSummaryHabitRow = (habit, today) => {
+const renderSummaryHabitRow = (habit, today, prefix = 'sum') => {
   const clean = ensureHabitDefaults(habit)
   const done = (clean.checkins || []).includes(today)
   const logNote = clean.logs?.[today] || ''
   return `<div class="summary-check-item${done ? ' is-done' : ''}">
-    <input class="task-check" id="sum-hab-${clean.id}" name="sum-hab-${clean.id}" type="checkbox" data-action="toggle-habit-day" data-id="${clean.id}" data-date="${today}"${done ? ' checked' : ''} aria-label="${escapeHtml(clean.name)}">
+    <input class="task-check" id="${prefix}-hab-${clean.id}" name="${prefix}-hab-${clean.id}" type="checkbox" data-action="toggle-habit-day" data-id="${clean.id}" data-date="${today}"${done ? ' checked' : ''} aria-label="${escapeHtml(clean.name)}">
     <span style="font-size:18px">${escapeHtml(clean.icon)}</span>
     <div class="task-main">
       <strong>${escapeHtml(clean.name)}</strong>
       <div class="task-meta">
         <span>${escapeHtml(getHabitSectionLabel(clean.section))}</span>
+        ${clean.durationMinutes > 0 ? `<span>· ${escapeHtml(t('habitDurationBadge', { minutes: clean.durationMinutes }))}</span>` : ''}
         ${clean.reminders.length > 0 ? `<span>· ⏰ ${escapeHtml(clean.reminders.join(', '))}</span>` : ''}
         ${logNote ? `<span>· 📝 ${escapeHtml(logNote)}</span>` : ''}
+      </div>
+    </div>
+  </div>`
+}
+
+const renderSummaryTaskRow = (user, task, today, showScheduledDay = false, prefix = 'sum') => {
+  const isOverdue = task.status !== 'completed' && Boolean(task.dueDate) && task.dueDate < today
+  const scheduledText = task.dueDate
+    ? formatDate(task.dueDate, { weekday: 'long', month: 'short', day: 'numeric' })
+    : t('noDeadline')
+  return `<div class="summary-check-item${task.status === 'completed' ? ' is-done' : ''}">
+    <input class="task-check" id="${prefix}-task-${task.id}" name="${prefix}-task-${task.id}" type="checkbox" data-action="toggle-task" data-id="${task.id}"${task.status === 'completed' ? ' checked' : ''} aria-label="${escapeHtml(task.title)}">
+    <div class="task-main">
+      <strong>${task.pinned ? '📌 ' : ''}${escapeHtml(task.title)}</strong>
+      <div class="task-meta">
+        <span>${escapeHtml(getSubjectName(user.id, task.subjectId) || t('unassigned'))}</span>
+        <span>·</span>
+        <span class="pill pill-${task.priority}">${escapeHtml(priorityLabel(task.priority))}</span>
+        ${isOverdue ? `<span class="pill pill-overdue">${escapeHtml(t('statusOverdue'))}</span>` : ''}
+        ${showScheduledDay ? `<span class="pill">${escapeHtml(t('summaryScheduledFor', { day: scheduledText }))}</span>` : ''}
       </div>
     </div>
   </div>`
@@ -916,13 +969,22 @@ const renderSummaryPage = (user, wakeExpanded = false) => {
   const wakeLog = getWakeLog(today)
   const allTasks = getTasks(user.id)
   const allHabits = getHabits(user.id).map(ensureHabitDefaults)
-  const scheduledTodayHabits = allHabits.filter((habit) => isHabitScheduledOnDate(habit, today))
+  const sectionOrder = { morning: 0, afternoon: 1, night: 2, others: 3 }
+  const scheduledTodayHabits = allHabits
+    .filter((habit) => isHabitScheduledOnDate(habit, today))
+    .sort((a, b) => (sectionOrder[a.section] ?? 4) - (sectionOrder[b.section] ?? 4))
 
   const morningHabits = scheduledTodayHabits.filter((habit) => habit.section === 'morning')
-  const nightHabits = scheduledTodayHabits.filter((habit) => habit.section === 'night')
   const habitsDoneToday = scheduledTodayHabits.filter((habit) => (habit.checkins || []).includes(today))
+  const habitsNotDoneToday = scheduledTodayHabits.filter((habit) => !(habit.checkins || []).includes(today))
 
-  const todayAndOverdueTasks = allTasks
+  const todayTasks = allTasks
+    .filter((task) => task.status !== 'completed' && task.dueDate === today)
+    .sort(compareByPinDuePriority)
+  const deferredTasks = allTasks
+    .filter((task) => task.status !== 'completed' && task.dueDate && task.dueDate !== today)
+    .sort(compareByPinDuePriority)
+  const remainingTodayAndOverdueTasks = allTasks
     .filter((task) => task.status !== 'completed' && task.dueDate && task.dueDate <= today)
     .sort(compareByPinDuePriority)
   const completedTodayTasks = allTasks.filter((task) => task.status === 'completed' && task.completedAt?.slice(0, 10) === today)
@@ -930,7 +992,7 @@ const renderSummaryPage = (user, wakeExpanded = false) => {
   const focusToday = getFocusMinutesForDate(user.id, today)
   const focusGoal = getPomoSettings().dailyGoalMin
 
-  const totalItemsToday = scheduledTodayHabits.length + todayAndOverdueTasks.length + completedTodayTasks.length
+  const totalItemsToday = scheduledTodayHabits.length + remainingTodayAndOverdueTasks.length + completedTodayTasks.length
   const doneItemsToday = habitsDoneToday.length + completedTodayTasks.length
   const dailyPct = totalItemsToday > 0 ? Math.round(doneItemsToday / totalItemsToday * 100) : 0
 
@@ -944,59 +1006,67 @@ const renderSummaryPage = (user, wakeExpanded = false) => {
         <div class="summary-subhead" style="margin-top:0">${escapeHtml(t('wakeChecklistTitle'))} (${morningHabits.length})</div>
         ${morningHabits.length === 0
           ? `<p style="margin:0;font-size:12px;color:var(--muted)">${escapeHtml(t('wakeChecklistEmpty'))}</p>`
-          : morningHabits.map((h) => renderSummaryHabitRow(h, today)).join('')}
+          : morningHabits.map((h) => renderSummaryHabitRow(h, today, 'wake')).join('')}
       </div>`
     : ''
 
-  const startTasksHtml = todayAndOverdueTasks.length === 0
+  const allTodayHabitsHtml = scheduledTodayHabits.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoHabitsToday'))}</p>`
+    : scheduledTodayHabits.map((h) => renderSummaryHabitRow(h, today, 'start')).join('')
+
+  const todayTasksHtml = todayTasks.length === 0
     ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoTasksToday'))}</p>`
-    : todayAndOverdueTasks.map((task) => `<div class="summary-check-item">
-        <input class="task-check" id="sum-task-${task.id}" name="sum-task-${task.id}" type="checkbox" data-action="toggle-task" data-id="${task.id}" aria-label="${escapeHtml(task.title)}">
-        <div class="task-main">
-          <strong>${task.pinned ? '📌 ' : ''}${escapeHtml(task.title)}</strong>
-          <div class="task-meta">
-            <span>${escapeHtml(getSubjectName(user.id, task.subjectId) || t('unassigned'))}</span>
-            <span>·</span>
-            <span class="pill pill-${task.priority}">${escapeHtml(priorityLabel(task.priority))}</span>
-            ${task.dueDate < today ? `<span class="pill pill-overdue">${escapeHtml(t('statusOverdue'))}</span>` : ''}
-          </div>
-        </div>
-      </div>`).join('')
+    : todayTasks.map((task) => renderSummaryTaskRow(user, task, today, false, 'today')).join('')
 
-  const completedTasksHtml = completedTodayTasks.length === 0
+  const deferredTasksHtml = deferredTasks.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoDeferred'))}</p>`
+    : deferredTasks.map((task) => renderSummaryTaskRow(user, task, today, true, 'def')).join('')
+
+  const doneTodayTasksHtml = completedTodayTasks.length === 0
     ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoCompletedToday'))}</p>`
-    : completedTodayTasks.map((task) => `<div class="summary-check-item is-done">
-        <span>✓</span>
-        <div class="task-main"><strong>${escapeHtml(task.title)}</strong></div>
-      </div>`).join('')
+    : completedTodayTasks.map((task) => renderSummaryTaskRow(user, task, today, false, 'done')).join('')
 
-  const nightHabitsHtml = nightHabits.length === 0
-    ? ''
-    : `<div class="summary-subhead">${escapeHtml(t('summaryNightHabitsLabel'))}</div>${nightHabits.map((h) => renderSummaryHabitRow(h, today)).join('')}`
+  const doneTodayHabitsHtml = habitsDoneToday.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoHabitsDoneYet'))}</p>`
+    : habitsDoneToday.map((h) => renderSummaryHabitRow(h, today, 'done')).join('')
+
+  const notDoneTasksHtml = remainingTodayAndOverdueTasks.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryAllTasksDone'))}</p>`
+    : remainingTodayAndOverdueTasks.map((task) => renderSummaryTaskRow(user, task, today, true, 'rem')).join('')
+
+  const notDoneHabitsHtml = habitsNotDoneToday.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryAllHabitsDone'))}</p>`
+    : habitsNotDoneToday.map((h) => renderSummaryHabitRow(h, today, 'rem')).join('')
 
   return `
-${renderPageHeading({ eyebrow: escapeHtml(t('summaryEyebrow')), title: escapeHtml(t('summaryTitle')), text: escapeHtml(t('summarySubtitle')), action: `<span class="pill pill-completed">🏆 ${escapeHtml(t('summaryDailyScoreLabel', { percent: dailyPct }))}</span>` })}
+${renderPageHeading({ eyebrow: escapeHtml(t('summaryEyebrow')), title: escapeHtml(t('summaryTitle')), text: escapeHtml(t('summarySubtitle')), action: `<div class="table-actions"><a class="btn btn-secondary btn-small" href="#/history">⏱ ${escapeHtml(t('navHistory'))}</a><span class="pill pill-completed">🏆 ${escapeHtml(t('summaryDailyScoreLabel', { percent: dailyPct }))}</span></div>` })}
 
 <section class="wake-hero reveal">
   <div class="wake-hero-top">
     <div>
       <h2>${escapeHtml(t('wakeCardTitle'))}</h2>
       <p>${escapeHtml(t('wakeCardSub'))}</p>
+      ${wakeLog.wakeTime ? `<div style="margin-top:8px">${renderAwakeBadge(wakeLog.wakeTime)}</div>` : ''}
     </div>
     <button class="btn btn-primary" type="button" data-action="wake-up-now">${escapeHtml(wakeButtonText)}</button>
   </div>
+  <form data-form="wake-time" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px" novalidate>
+    <label for="wake_time_input" style="font-size:12px;font-weight:700;color:var(--muted)">${escapeHtml(t('wakeTimeLabel'))}:</label>
+    <input id="wake_time_input" name="wake_time_input" type="time" value="${escapeHtml(wakeLog.wakeTime || currentTimeHHMM())}" style="min-height:36px;padding:6px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text)" required>
+    <button class="btn btn-secondary btn-small" type="submit">${escapeHtml(t('saveWakeTimeBtn'))}</button>
+  </form>
   ${wakeRoutineHtml}
 </section>
 
 <div class="summary-grid">
   <section class="panel reveal">
     ${renderPanelHeader({ title: escapeHtml(t('startOfDayTitle')), subtitle: escapeHtml(t('startOfDaySub')) })}
-    <div class="summary-subhead">${escapeHtml(t('wakeChecklistTitle'))}</div>
-    ${morningHabits.length === 0
-      ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('wakeChecklistEmpty'))}</p>`
-      : morningHabits.map((h) => renderSummaryHabitRow(h, today)).join('')}
-    <div class="summary-subhead">${escapeHtml(t('summaryTasksLeftLabel', { count: todayAndOverdueTasks.length }))}</div>
-    ${startTasksHtml}
+    <div class="summary-subhead">${escapeHtml(t('summaryTodayHabitsTitle', { count: scheduledTodayHabits.length }))}</div>
+    ${allTodayHabitsHtml}
+    <div class="summary-subhead">${escapeHtml(t('summaryTodayTasksTitle', { count: todayTasks.length }))}</div>
+    ${todayTasksHtml}
+    <div class="summary-subhead">${escapeHtml(t('summaryDeferredTasksTitle', { count: deferredTasks.length }))}</div>
+    ${deferredTasksHtml}
   </section>
 
   <section class="panel reveal">
@@ -1005,9 +1075,14 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('summaryEyebrow')), title: escapeHtm
       <span class="pill pill-completed">${escapeHtml(t('summaryHabitsDoneLabel', { done: habitsDoneToday.length, total: scheduledTodayHabits.length }))}</span>
       <span class="pill pill-progress">🍅 ${escapeHtml(t('summaryFocusTodayLabel', { done: focusToday, goal: focusGoal }))}</span>
     </div>
-    <div class="summary-subhead">${escapeHtml(t('summaryTasksDoneLabel', { count: completedTodayTasks.length }))}</div>
-    ${completedTasksHtml}
-    ${nightHabitsHtml}
+    <div class="summary-subhead">${escapeHtml(t('summaryDoneTodayTitle'))} — ${escapeHtml(t('navTasks'))} (${completedTodayTasks.length})</div>
+    ${doneTodayTasksHtml}
+    <div class="summary-subhead">${escapeHtml(t('summaryDoneTodayTitle'))} — ${escapeHtml(t('navHabits'))} (${habitsDoneToday.length})</div>
+    ${doneTodayHabitsHtml}
+    <div class="summary-subhead">${escapeHtml(t('summaryNotDoneTodayTitle'))} — ${escapeHtml(t('navTasks'))} (${remainingTodayAndOverdueTasks.length})</div>
+    ${notDoneTasksHtml}
+    <div class="summary-subhead">${escapeHtml(t('summaryNotDoneTodayTitle'))} — ${escapeHtml(t('navHabits'))} (${habitsNotDoneToday.length})</div>
+    ${notDoneHabitsHtml}
     <form data-form="evening-note" style="margin-top:16px" novalidate>
       <div class="form-field">
         <label for="evening_note">${escapeHtml(t('summaryEveningNoteLabel'))}</label>
@@ -1018,6 +1093,104 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('summaryEyebrow')), title: escapeHtm
       </div>
     </form>
   </section>
+</div>`
+}
+
+/* ---------- Daily Activity Log & Past Days Archive (#/history) ---------- */
+
+const renderHistoryPage = (user, selectedDate = todayKey(), category = 'all') => {
+  const dateKey = isValidDateKey(selectedDate) ? selectedDate : todayKey()
+  const archive = getDayArchive(user.id, dateKey)
+  const prevDay = addDaysToKey(dateKey, -1)
+  const nextDay = addDaysToKey(dateKey, 1)
+  const today = todayKey()
+  const prettyDate = formatDate(dateKey, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+
+  const last14 = getLastNDaysKeys(14)
+  const allLogs = getActivityLog(user.id)
+  const activeDatesSet = new Set([
+    ...allLogs.map((e) => e.dateKey),
+    ...getFocusSessions(user.id).map((s) => s.dateKey || s.completedAt?.slice(0, 10)),
+    ...getTasks(user.id).filter((t) => t.completedAt).map((t) => t.completedAt.slice(0, 10)),
+    ...getHabits(user.id).flatMap((h) => h.checkins || [])
+  ])
+
+  const stripHtml = `<div class="day-strip">${last14.map((dKey) => {
+    const dayShort = formatDate(dKey, { weekday: 'short' })
+    const dayNum = parseDateKey(dKey).getDate()
+    const isActive = dKey === dateKey
+    const hasActivity = activeDatesSet.has(dKey)
+    return `<a class="day-strip-btn${isActive ? ' active' : ''}${hasActivity ? ' has-activity' : ''}" href="#/history?date=${dKey}" aria-label="${escapeHtml(dKey)}">
+      <span>${escapeHtml(dayShort)}</span>
+      <strong>${dayNum}</strong>
+      <span class="strip-dot"></span>
+    </a>`
+  }).join('')}</div>`
+
+  const navControls = `<div class="history-nav-bar">
+    <a class="btn btn-secondary btn-small" href="#/history?date=${prevDay}" aria-label="${escapeHtml(t('historyPrevDay'))}">${backArrow()}</a>
+    <input type="date" id="history_date_picker" name="history_date_picker" data-history-date value="${dateKey}" aria-label="${escapeHtml(t('historyPickDateAria'))}">
+    <a class="btn btn-secondary btn-small" href="#/history">${escapeHtml(t('todayBtn'))}</a>
+    ${dateKey < today ? `<a class="btn btn-secondary btn-small" href="#/history?date=${nextDay}" aria-label="${escapeHtml(t('historyNextDay'))}">${forwardArrow()}</a>` : ''}
+  </div>`
+
+  const statsHtml = `<section class="stats-grid">
+    <article class="stat-card reveal"><div class="stat-top">${escapeHtml(t('historyStatWake'))} <span class="stat-icon">☀️</span></div><div class="stat-value">${escapeHtml(archive.wakeLog.wakeTime || t('historyStatNotLogged'))}</div></article>
+    <article class="stat-card reveal"><div class="stat-top">${escapeHtml(t('historyStatTasks'))} <span class="stat-icon">✓</span></div><div class="stat-value">${archive.completedTasks.length}</div></article>
+    <article class="stat-card reveal"><div class="stat-top">${escapeHtml(t('historyStatHabits'))} <span class="stat-icon">🔥</span></div><div class="stat-value">${archive.completedHabits.length}/${archive.scheduledHabits.length}</div></article>
+    <article class="stat-card reveal"><div class="stat-top">${escapeHtml(t('historyStatFocus'))} <span class="stat-icon">🍅</span></div><div class="stat-value">${archive.focusMinutes}m</div></article>
+  </section>`
+
+  const categories = [
+    ['all', t('historyFilterAll')],
+    ['tasks', t('historyFilterTasks')],
+    ['habits', t('historyFilterHabits')],
+    ['focus', t('historyFilterFocus')],
+    ['routine', t('historyFilterRoutine')]
+  ]
+  const catTabsHtml = `<div class="smart-tabs">${categories.map(([key, label]) => {
+    const cnt = key === 'all' ? archive.events.length : archive.events.filter((e) => e.category === key).length
+    return `<button type="button" class="smart-tab${category === key ? ' active' : ''}" data-action="select-history-cat" data-cat="${key}">${escapeHtml(label)}<span class="tab-count">${cnt}</span></button>`
+  }).join('')}</div>`
+
+  const visibleEvents = category === 'all' ? archive.events : archive.events.filter((e) => e.category === category)
+  const timelineHtml = visibleEvents.length === 0
+    ? renderEmptyState({ icon: '⏱', title: escapeHtml(t('historyEmptyDay')), text: escapeHtml(prettyDate) })
+    : `<div class="timeline-list">${visibleEvents.map((ev) => {
+      const actionLabel = t(`act_${ev.type}`)
+      const minsPill = ev.minutes > 0 ? ` <span class="pill pill-completed">+${ev.minutes}m</span>` : ''
+      return `<div class="timeline-item">
+        <span class="timeline-time">${escapeHtml(ev.time)}</span>
+        <span class="timeline-icon">${escapeHtml(ev.icon)}</span>
+        <div class="timeline-body">
+          <strong>${escapeHtml(actionLabel)}: ${escapeHtml(ev.title)}${minsPill}</strong>
+          ${ev.detail ? `<small>${escapeHtml(ev.detail)}</small>` : ''}
+        </div>
+      </div>`
+    }).join('')}</div>`
+
+  const sideNotesHtml = `
+    ${archive.wakeLog.eveningNote ? `<section class="panel reveal">${renderPanelHeader({ title: escapeHtml(t('historyEveningNoteTitle')), subtitle: escapeHtml(prettyDate) })}<p style="margin:0;font-size:13px;white-space:pre-wrap">${escapeHtml(archive.wakeLog.eveningNote)}</p></section>` : ''}
+    <section class="panel reveal">
+      ${renderPanelHeader({ title: escapeHtml(t('summaryDoneTodayTitle')), subtitle: escapeHtml(prettyDate) })}
+      <div class="summary-subhead">${escapeHtml(t('navTasks'))} (${archive.completedTasks.length})</div>
+      ${archive.completedTasks.length === 0 ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoCompletedToday'))}</p>` : archive.completedTasks.map((tk) => `<div class="summary-check-item is-done"><span>✓</span><div class="task-main"><strong>${escapeHtml(tk.title)}</strong></div></div>`).join('')}
+      <div class="summary-subhead">${escapeHtml(t('navHabits'))} (${archive.completedHabits.length})</div>
+      ${archive.completedHabits.length === 0 ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoHabitsDoneYet'))}</p>` : archive.completedHabits.map((h) => `<div class="summary-check-item is-done"><span>${escapeHtml(h.icon)}</span><div class="task-main"><strong>${escapeHtml(h.name)}</strong></div></div>`).join('')}
+      ${archive.missedHabits.length > 0 ? `<div class="summary-subhead">${escapeHtml(t('historyMissedHabitsTitle', { count: archive.missedHabits.length }))}</div>${archive.missedHabits.map((h) => `<div class="summary-check-item"><span>${escapeHtml(h.icon)}</span><div class="task-main"><strong>${escapeHtml(h.name)}</strong></div></div>`).join('')}` : ''}
+    </section>`
+
+  return `
+${renderPageHeading({ eyebrow: escapeHtml(t('historyEyebrow')), title: escapeHtml(t('historyTitle')), text: escapeHtml(t('historySubtitle')), action: navControls })}
+${stripHtml}
+${statsHtml}
+<div class="dashboard-grid">
+  <section class="panel reveal">
+    ${renderPanelHeader({ title: escapeHtml(t('historyTimelineTitle', { count: visibleEvents.length })), subtitle: escapeHtml(t('historyTimelineSub', { date: prettyDate })) })}
+    ${catTabsHtml}
+    ${timelineHtml}
+  </section>
+  <div>${sideNotesHtml}</div>
 </div>`
 }
 
@@ -1227,5 +1400,38 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('dataEyebrow')), title: escapeHtml(t
       </form>
     </section>
   </div>
-</div>`
+</div>
+${renderBackupVaultPanel(isSyncBusy)}`
+}
+
+const renderBackupVaultPanel = (isSyncBusy = false) => {
+  const cloudList = getCachedCloudBackups()
+  const localList = getLocalSafetySnapshots()
+  const disabledAttr = isSyncBusy ? ' disabled' : ''
+
+  const cloudHtml = cloudList.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('noCloudBackupsYet'))}</p>`
+    : `<div class="pomo-log-list">${cloudList.map((item) => `<div class="pomo-log-row"><div><strong>📅 ${escapeHtml(item.dateKey)}</strong><span class="table-sub">${escapeHtml(t('summaryCounts', { subjects: item.subjectsCount, tasks: item.tasksCount, habits: item.habitsCount }))}</span></div><button class="btn btn-secondary btn-small" type="button" data-action="restore-cloud-backup" data-date="${escapeHtml(item.dateKey)}" data-confirm="${escapeHtml(t('confirmRestoreBackup'))}"${disabledAttr}>↺ ${escapeHtml(t('restoreBackupBtn'))}</button></div>`).join('')}</div>`
+
+  const localHtml = localList.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('noLocalSnapshotsYet'))}</p>`
+    : `<div class="pomo-log-list">${localList.map((item) => `<div class="pomo-log-row"><div><strong>💾 ${escapeHtml(formatDateTime(item.savedAt))}</strong><span class="table-sub">${escapeHtml(t('summaryCounts', { subjects: item.subjectsCount, tasks: item.tasksCount, habits: item.habitsCount }))}</span></div><button class="btn btn-secondary btn-small" type="button" data-action="restore-local-snapshot" data-id="${escapeHtml(item.id)}" data-confirm="${escapeHtml(t('confirmRestoreBackup'))}"${disabledAttr}>↺ ${escapeHtml(t('restoreBackupBtn'))}</button></div>`).join('')}</div>`
+
+  return `<section class="panel reveal" style="margin-top:20px">
+    ${renderPanelHeader({
+      title: escapeHtml(t('vaultPanelTitle')),
+      subtitle: escapeHtml(t('vaultPanelSub')),
+      side: `<div class="table-actions"><button class="btn btn-primary btn-small" type="button" data-action="save-cloud-backup"${disabledAttr}>☁ ${escapeHtml(t('saveCloudBackupNowBtn'))}</button><button class="btn btn-secondary btn-small" type="button" data-action="refresh-cloud-backups"${disabledAttr}>🔄 ${escapeHtml(t('refreshBackupsBtn'))}</button></div>`
+    })}
+    <div class="summary-grid">
+      <div>
+        <div class="summary-subhead" style="margin-top:0">${escapeHtml(t('cloudBackupsSubhead'))}</div>
+        ${cloudHtml}
+      </div>
+      <div>
+        <div class="summary-subhead" style="margin-top:0">${escapeHtml(t('localSnapshotsSubhead'))}</div>
+        ${localHtml}
+      </div>
+    </div>
+  </section>`
 }
