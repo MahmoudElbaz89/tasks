@@ -367,6 +367,11 @@ html[dir="rtl"] .calendar-task.high {
 .quick-add-row input { flex: 1; min-height: 42px; padding: 10px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); outline: none; }
 .quick-add-row input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
 .quick-add-hint { margin-top: 7px; color: var(--muted); font-size: 10px; }
+.quick-chips-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 10px; }
+.quick-chip-btn { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); font-size: 11px; font-weight: 700; transition: all .15s; }
+.quick-chip-btn:hover { border-color: var(--accent); color: var(--text); }
+.quick-chip-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.quick-chip-input { min-height: 32px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 11px; }
 
 .smart-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 15px; }
 .smart-tab { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 700; transition: all .16s; }

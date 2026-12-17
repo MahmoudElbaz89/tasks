@@ -456,12 +456,14 @@ const ensureHabitDefaults = (habit) => {
     reminders: normalizeHabitReminders(habit?.reminders),
     autoLogPopup: Boolean(habit?.autoLogPopup),
     logs,
+    extraDates: [...new Set(coerceToArray(habit?.extraDates).filter((d) => typeof d === 'string' && isValidDateKey(d)))].sort(),
     checkins: [...new Set(coerceToArray(habit?.checkins).filter((d) => typeof d === 'string' && isValidDateKey(d)))].sort()
   }
 }
 
 const isHabitScheduledOnDate = (habit, dateKey = todayKey()) => {
   const clean = ensureHabitDefaults(habit)
+  if (clean.extraDates.includes(dateKey)) return true
   if (dateKey < clean.startDate) return false
   if (clean.goalDays !== 'forever') {
     const elapsed = daysBetween(clean.startDate, dateKey)
@@ -588,6 +590,18 @@ const saveHabitLog = (userId, habitId, dateKey, note) => {
   return habit
 }
 
+const copyHabitToDate = (userId, habitId, targetDateKey) => {
+  const habit = getHabit(userId, habitId)
+  if (!habit || !isValidDateKey(targetDateKey)) return null
+  const set = new Set(habit.extraDates || [])
+  set.add(targetDateKey)
+  habit.extraDates = [...set].sort()
+  habit.updatedAt = nowIso()
+  logActivity(userId, { type: 'habit_copy', category: 'habits', title: habit.name, detail: targetDateKey, icon: '📋', dateKey: todayKey() })
+  saveDb()
+  return habit
+}
+
 const getWakeLog = (dateKey = todayKey()) => {
   const logs = database.dailyWakeLogs || {}
   return logs[dateKey] || { wakeTime: '', eveningNote: '' }
@@ -662,8 +676,12 @@ const savePomoSettings = (settings) => {
 
 const getFocusSessions = (userId) => database.focusSessions.filter((session) => session.userId === userId)
 
-const recordFocusSession = (userId, { taskId, durationMinutes, mode = 'pomo' }) => {
-  const minutes = Math.max(1, Math.round(Number(durationMinutes) || 0))
+const VALID_FOCUS_MODES = ['pomo', 'stopwatch', 'habit', 'manual']
+
+const recordFocusSession = (userId, { taskId, durationMinutes, mode = 'pomo', dateKey = todayKey() }) => {
+  const minutes = Math.max(1, Math.min(720, Math.round(Number(durationMinutes) || 0)))
+  const safeDate = isValidDateKey(dateKey) ? dateKey : todayKey()
+  const safeMode = VALID_FOCUS_MODES.includes(mode) ? mode : 'pomo'
   const task = taskId ? getTask(userId, Number(taskId)) : null
   if (task) {
     task.focusMinutes = (Number(task.focusMinutes) || 0) + minutes
@@ -674,23 +692,36 @@ const recordFocusSession = (userId, { taskId, durationMinutes, mode = 'pomo' }) 
     userId,
     taskId: task ? task.id : null,
     subjectId: task ? task.subjectId : null,
+    habitId: null,
     taskTitle: task ? task.title : '',
     durationMinutes: minutes,
-    mode: mode === 'stopwatch' ? 'stopwatch' : 'pomo',
-    dateKey: todayKey(),
+    mode: safeMode,
+    dateKey: safeDate,
     completedAt: nowIso()
   }
   database.focusSessions.push(entry)
   logActivity(userId, {
     type: 'focus_session',
     category: 'focus',
-    title: entry.taskTitle || 'Pomodoro',
+    title: entry.taskTitle || (safeMode === 'manual' ? 'Manual study' : 'Pomodoro'),
     minutes: entry.durationMinutes,
     icon: '🍅',
     dateKey: entry.dateKey
   })
   saveDb()
   return entry
+}
+
+const deleteFocusSession = (userId, sessionId) => {
+  const existing = database.focusSessions.find((s) => s.userId === userId && s.id === sessionId)
+  if (!existing) return false
+  if (existing.taskId) {
+    const task = getTask(userId, existing.taskId)
+    if (task) task.focusMinutes = Math.max(0, (Number(task.focusMinutes) || 0) - (Number(existing.durationMinutes) || 0))
+  }
+  database.focusSessions = database.focusSessions.filter((s) => !(s.userId === userId && s.id === sessionId))
+  saveDb()
+  return true
 }
 
 const getFocusMinutesForDate = (userId, dateKey = todayKey()) => getFocusSessions(userId)
@@ -844,7 +875,7 @@ const sanitizeFocusSessionRecord = (raw, userId, fallbackId) => {
     habitId: Number(raw.habitId) || null,
     taskTitle: String(raw.taskTitle ?? '').trim().slice(0, 180),
     durationMinutes,
-    mode: ['pomo', 'stopwatch', 'habit'].includes(raw.mode) ? raw.mode : 'pomo',
+    mode: VALID_FOCUS_MODES.includes(raw.mode) ? raw.mode : 'pomo',
     dateKey: isValidDateKey(rawDateKey) ? rawDateKey : todayKey(),
     completedAt
   }
@@ -1035,6 +1066,7 @@ const importBackupPayload = (payload, mode = 'merge', options = {}) => {
     const match = database.habits.find((existing) => existing.userId === userId && existing.name.toLowerCase() === incoming.name.toLowerCase())
     if (match) {
       match.checkins = [...new Set([...(match.checkins || []), ...(incoming.checkins || [])])].sort()
+      match.extraDates = [...new Set([...(match.extraDates || []), ...(incoming.extraDates || [])])].sort()
       return
     }
     database.habits.push({ ...incoming, id: takeNextId(), userId })

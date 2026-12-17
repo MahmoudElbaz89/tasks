@@ -5,13 +5,13 @@ const SUBJECT_DEFAULT_COLOR = '#6259d9'
 const getNavItems = () => [
   { page: 'dashboard', href: '#/dashboard', icon: '⌂', label: t('navDashboard') },
   { page: 'summary', href: '#/summary', icon: '☀', label: t('navSummary') },
-  { page: 'history', href: '#/history', icon: '⏱', label: t('navHistory') },
   { page: 'tasks', href: '#/tasks', icon: '☷', label: t('navTasks') },
-  { page: 'matrix', href: '#/matrix', icon: '⊞', label: t('navMatrix') },
-  { page: 'pomodoro', href: '#/pomodoro', icon: '◷', label: t('navPomodoro'), hasPomoBadge: true },
   { page: 'habits', href: '#/habits', icon: '✦', label: t('navHabits') },
-  { page: 'subjects', href: '#/subjects', icon: '▤', label: t('navSubjects') },
+  { page: 'pomodoro', href: '#/pomodoro', icon: '◷', label: t('navPomodoro'), hasPomoBadge: true },
+  { page: 'matrix', href: '#/matrix', icon: '⊞', label: t('navMatrix') },
   { page: 'calendar', href: '#/calendar', icon: '▦', label: t('navCalendar') },
+  { page: 'subjects', href: '#/subjects', icon: '▤', label: t('navSubjects') },
+  { page: 'history', href: '#/history', icon: '⏱', label: t('navHistory') },
   { page: 'data', href: '#/data', icon: '⇅', label: t('navData') }
 ]
 
@@ -442,10 +442,30 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('tasksEyebrow')), title: escapeHtml(
 <section class="panel reveal">
   <form class="quick-add-box" data-form="quick-task" novalidate>
     <div class="quick-add-row">
-      <input id="quick_task_input" name="quick_task_input" placeholder="${escapeHtml(t('quickAddPlaceholder'))}" aria-label="${escapeHtml(t('quickAddBtn'))}" required>
-      <button class="btn btn-primary" type="submit">⚡ ${escapeHtml(t('quickAddBtn'))}</button>
+      <input id="quick_task_input" name="quick_task_input" maxlength="180" placeholder="${escapeHtml(t('quickAddPlaceholder'))}" aria-label="${escapeHtml(t('quickAddBtn'))}" required>
+      <button class="btn btn-primary" type="submit">＋ ${escapeHtml(t('quickAddBtn'))}</button>
     </div>
-    <div class="quick-add-hint">${escapeHtml(t('quickAddHint'))}</div>
+    <div class="quick-chips-row">
+      <button type="button" class="quick-chip-btn" data-action="quick-set-date" data-offset="0">📅 ${escapeHtml(t('dueTodayLabel'))}</button>
+      <button type="button" class="quick-chip-btn" data-action="quick-set-date" data-offset="1">📅 ${escapeHtml(t('dueTomorrowLabel'))}</button>
+      <input class="quick-chip-input" id="quick_due_date" name="quick_due_date" type="date" aria-label="${escapeHtml(t('labelDeadline'))}">
+      <input class="quick-chip-input" id="quick_due_time" name="quick_due_time" type="time" aria-label="${escapeHtml(t('labelDueTime'))}">
+      <select class="quick-chip-input" id="quick_repeat" name="quick_repeat" aria-label="${escapeHtml(t('labelRepeat'))}">
+        <option value="none">${escapeHtml(t('repeatNone'))}</option>
+        <option value="daily">↻ ${escapeHtml(t('repeatDaily'))}</option>
+        <option value="weekly">↻ ${escapeHtml(t('repeatWeekly'))}</option>
+        <option value="monthly">↻ ${escapeHtml(t('repeatMonthly'))}</option>
+      </select>
+      <select class="quick-chip-input" id="quick_priority" name="quick_priority" aria-label="${escapeHtml(t('labelPriority'))}">
+        <option value="medium">${escapeHtml(t('priorityMedium'))}</option>
+        <option value="high">${escapeHtml(t('priorityHigh'))}</option>
+        <option value="low">${escapeHtml(t('priorityLow'))}</option>
+      </select>
+      <label class="checkbox-row" for="quick_add_gcal" style="font-size:11px;margin-inline-start:auto">
+        <input id="quick_add_gcal" name="quick_add_gcal" type="checkbox">
+        <span>📅 ${escapeHtml(t('labelAddToGcalOnSave'))}</span>
+      </label>
+    </div>
   </form>
   ${smartTabsHtml}
   <div class="toolbar">
@@ -538,6 +558,12 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('taskFormEyebrow')), title: escapeHt
           <span>📌 ${escapeHtml(t('labelPinnedTask'))}</span>
         </label>
       </div>
+      <div class="form-field full">
+        <label class="checkbox-row" for="add_to_gcal">
+          <input id="add_to_gcal" name="add_to_gcal" type="checkbox">
+          <span>📅 ${escapeHtml(t('labelAddToGcalOnSave'))}</span>
+        </label>
+      </div>
     </div>
     <div class="form-actions"><button class="btn btn-primary" type="submit">${escapeHtml(task ? t('saveChanges') : t('addTaskBtn'))}</button><a class="btn btn-secondary" href="#/tasks">${escapeHtml(t('cancel'))}</a></div>
   </form>
@@ -610,8 +636,12 @@ const renderPomodoroPage = (user) => {
 
   const sounds = [
     ['off', t('pomoSoundOff')],
+    ['piano', t('pomoSoundPiano')],
+    ['lofi', t('pomoSoundLofi')],
+    ['rain', t('pomoSoundRain')],
     ['brown', t('pomoSoundBrown')],
-    ['rain', t('pomoSoundRain')]
+    ['binaural', t('pomoSoundBinaural')],
+    ['fireplace', t('pomoSoundFireplace')]
   ]
 
   const taskOptions = [
@@ -624,10 +654,16 @@ const renderPomodoroPage = (user) => {
 
   const historyHtml = todaySessions.length === 0
     ? `<p style="color:var(--muted);font-size:11px;margin:12px 0 0">${escapeHtml(t('pomoHistoryEmpty'))}</p>`
-    : `<div class="pomo-log-list">${todaySessions.slice(0, 8).map((item) => {
-      const modeLabel = item.mode === 'stopwatch' ? t('pomoStopwatchBadge') : (item.mode === 'habit' ? t('pomoHabitBadge') : t('pomoTimerBadge'))
-      return `<div class="pomo-log-row"><div><strong>${escapeHtml(item.taskTitle || t('pomoGeneralFocus'))}</strong><span class="table-sub">${escapeHtml(modeLabel)}</span></div><span class="pill pill-completed">🍅 ${escapeHtml(t('pomoSessionItem', { minutes: item.durationMinutes }))}</span></div>`
+    : `<div class="pomo-log-list">${todaySessions.slice(0, 10).map((item) => {
+      const modeLabel = item.mode === 'stopwatch'
+        ? t('pomoStopwatchBadge')
+        : (item.mode === 'habit' ? t('pomoHabitBadge') : (item.mode === 'manual' ? t('pomoManualBadge') : t('pomoTimerBadge')))
+      return `<div class="pomo-log-row"><div><strong>${escapeHtml(item.taskTitle || t('pomoGeneralFocus'))}</strong><span class="table-sub">${escapeHtml(modeLabel)}</span></div><div class="table-actions"><span class="pill pill-completed">🍅 ${escapeHtml(t('pomoSessionItem', { minutes: item.durationMinutes }))}</span><button class="icon-action delete" type="button" data-action="delete-focus-session" data-id="${item.id}" title="${escapeHtml(t('deleteTask'))}" aria-label="${escapeHtml(t('deleteTask'))}" data-confirm="${escapeHtml(t('confirmDeleteFocusSession'))}">×</button></div></div>`
     }).join('')}</div>`
+
+  const manualPresetsHtml = [15, 30, 45, 60]
+    .map((mins) => `<button type="button" class="quick-chip-btn" data-action="manual-focus-preset" data-minutes="${mins}">+${mins}m</button>`)
+    .join('')
 
   return `
 ${renderPageHeading({ eyebrow: escapeHtml(t('pomoEyebrow')), title: escapeHtml(t('pomoTitle')), text: escapeHtml(t('pomoSubtitle')) })}
@@ -654,13 +690,29 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('pomoEyebrow')), title: escapeHtml(t
         <label for="pomo_task_select">${escapeHtml(t('pomoLinkTaskLabel'))}</label>
         <select id="pomo_task_select" name="pomo_task_select" data-pomo-task>${taskOptions}</select>
       </div>
-      <div style="margin-top:16px">
+      <div style="margin-top:16px;width:100%;max-width:460px">
         <div style="font-size:11px;font-weight:700;color:var(--muted)">${escapeHtml(t('pomoSoundLabel'))}</div>
         <div class="sound-pills">${sounds.map(([key, label]) => `<button type="button" class="smart-tab${pomoState.sound === key ? ' active' : ''}" data-action="pomo-sound" data-sound="${key}">${escapeHtml(label)}</button>`).join('')}</div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-top:12px">
+          <label for="pomo_volume" style="font-size:11px;color:var(--muted);font-weight:700">🔊 ${escapeHtml(t('pomoVolumeLabel'))}</label>
+          <input id="pomo_volume" name="pomo_volume" type="range" min="0.05" max="1" step="0.05" value="${pomoState.volume}" data-pomo-volume style="max-width:160px;accent-color:var(--accent)">
+        </div>
       </div>
     </div>
   </section>
   <div>
+    <section class="panel reveal">
+      ${renderPanelHeader({ title: escapeHtml(t('pomoManualTitle')), subtitle: escapeHtml(t('pomoManualSub')) })}
+      <div class="quick-chips-row" style="margin-top:0;margin-bottom:12px">${manualPresetsHtml}</div>
+      <form data-form="manual-focus" novalidate>
+        <div class="form-grid">
+          <div class="form-field"><label for="manual_focus_min">${escapeHtml(t('labelManualMinutes'))}</label><input id="manual_focus_min" name="manual_focus_min" type="number" min="1" max="720" value="30" required></div>
+          <div class="form-field"><label for="manual_focus_date">${escapeHtml(t('labelManualDate'))}</label><input id="manual_focus_date" name="manual_focus_date" type="date" value="${today}" required></div>
+          <div class="form-field full"><label for="manual_focus_task">${escapeHtml(t('pomoLinkTaskLabel'))}</label><select id="manual_focus_task" name="manual_focus_task">${taskOptions}</select></div>
+        </div>
+        <div class="btn-wrap"><button class="btn btn-primary" type="submit">＋ ${escapeHtml(t('pomoManualSubmitBtn'))}</button></div>
+      </form>
+    </section>
     <section class="panel reveal">
       ${renderPanelHeader({ title: escapeHtml(t('pomoTodayTitle')), subtitle: escapeHtml(t('pomoTodaySub', { done: todayMinutes, goal: settings.dailyGoalMin, percent: goalPct })) })}
       <div class="progress-line"><span data-progress="${goalPct}"></span></div>
@@ -706,6 +758,13 @@ const renderHabitReminderRow = (timeValue = '09:00', idx = 0) => `<div class="re
   <button class="icon-action delete" type="button" data-action="remove-habit-reminder" aria-label="${escapeHtml(t('removeSubtaskAria'))}">×</button>
 </div>`
 
+const renderHabitCopyPanel = (habitId, habitName, panelKey, defaultDate) => `<div data-copy-habit-panel="${escapeHtml(String(panelKey))}" hidden>
+  <form data-form="copy-habit-date" data-id="${habitId}" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px" novalidate>
+    <input type="date" name="copy_target_date" value="${escapeHtml(defaultDate)}" aria-label="${escapeHtml(t('copyHabitDateAria', { name: habitName }))}" style="flex:1;min-width:135px;padding:6px 8px;font-size:12px" required>
+    <button class="btn btn-primary btn-small" type="submit">✓ ${escapeHtml(t('copyHabitSubmitBtn'))}</button>
+  </form>
+</div>`
+
 const renderHabitCard = (habit) => {
   const clean = ensureHabitDefaults(habit)
   const stats = computeHabitStats(clean)
@@ -736,6 +795,9 @@ const renderHabitCard = (habit) => {
     ? `<span class="pill pill-completed">${escapeHtml(t('habitDurationBadge', { minutes: clean.durationMinutes }))}</span>`
     : ''
   const restPill = !scheduledToday ? `<span class="pill">${escapeHtml(t('habitNotScheduledToday'))}</span>` : ''
+  const copiedTodayPill = clean.extraDates.includes(today)
+    ? `<span class="pill pill-progress">${escapeHtml(t('habitCopiedTodayBadge'))}</span>`
+    : ''
 
   return `<article class="habit-card reveal">
     <div class="habit-top">
@@ -746,15 +808,17 @@ const renderHabitCard = (habit) => {
       </div>
       <span class="pill pill-medium">${escapeHtml(t('habitStreakBadge', { count: stats.currentStreak }))}</span>
     </div>
-    <div class="habit-meta-pills">${sectionPill}${durationPill}${reminderPills}${goalPill}${restPill}</div>
+    <div class="habit-meta-pills">${sectionPill}${durationPill}${reminderPills}${goalPill}${copiedTodayPill}${restPill}</div>
     ${todayLog ? `<p style="margin:8px 0 0;font-size:11px;color:var(--muted)">📝 ${escapeHtml(todayLog)}</p>` : ''}
     <div class="habit-week">${dayButtons}</div>
     <div class="subject-actions">
       <a class="btn btn-secondary btn-small" href="#/habits/${clean.id}/edit">${escapeHtml(t('editBtn'))}</a>
+      <button class="btn btn-secondary btn-small" type="button" data-action="toggle-habit-copy" data-panel="${clean.id}" aria-expanded="false" title="${escapeHtml(t('copyHabitToDateBtn'))}">📋 ${escapeHtml(t('copyHabitToDateBtn'))}</button>
       <a class="btn btn-secondary btn-small" href="${escapeHtml(buildGoogleCalendarHabitUrl(clean))}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('addToGoogleCal'))}">📅 ${escapeHtml(t('addToGoogleCal'))}</a>
       <button class="icon-action" type="button" data-action="export-habit-ics" data-id="${clean.id}" title="${escapeHtml(t('exportSingleHabitIcs'))}" aria-label="${escapeHtml(t('exportSingleHabitIcs'))}">⬇</button>
       <button class="icon-action delete" type="button" data-action="delete-habit" data-id="${clean.id}" style="margin-inline-start:auto" title="${escapeHtml(t('deleteTask'))}" aria-label="${escapeHtml(t('deleteSubjectAria', { name: clean.name }))}" data-confirm="${escapeHtml(t('confirmDeleteHabit'))}">×</button>
     </div>
+    ${renderHabitCopyPanel(clean.id, clean.name, clean.id, scheduledToday ? addDaysToKey(today, 1) : today)}
   </article>`
 }
 
@@ -1176,8 +1240,8 @@ const renderHistoryPage = (user, selectedDate = todayKey(), category = 'all') =>
       <div class="summary-subhead">${escapeHtml(t('navTasks'))} (${archive.completedTasks.length})</div>
       ${archive.completedTasks.length === 0 ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoCompletedToday'))}</p>` : archive.completedTasks.map((tk) => `<div class="summary-check-item is-done"><span>✓</span><div class="task-main"><strong>${escapeHtml(tk.title)}</strong></div></div>`).join('')}
       <div class="summary-subhead">${escapeHtml(t('navHabits'))} (${archive.completedHabits.length})</div>
-      ${archive.completedHabits.length === 0 ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoHabitsDoneYet'))}</p>` : archive.completedHabits.map((h) => `<div class="summary-check-item is-done"><span>${escapeHtml(h.icon)}</span><div class="task-main"><strong>${escapeHtml(h.name)}</strong></div></div>`).join('')}
-      ${archive.missedHabits.length > 0 ? `<div class="summary-subhead">${escapeHtml(t('historyMissedHabitsTitle', { count: archive.missedHabits.length }))}</div>${archive.missedHabits.map((h) => `<div class="summary-check-item"><span>${escapeHtml(h.icon)}</span><div class="task-main"><strong>${escapeHtml(h.name)}</strong></div></div>`).join('')}` : ''}
+      ${archive.completedHabits.length === 0 ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoHabitsDoneYet'))}</p>` : archive.completedHabits.map((h) => `<div style="margin-bottom:8px"><div class="summary-check-item is-done"><span>${escapeHtml(h.icon)}</span><div class="task-main"><strong>${escapeHtml(h.name)}</strong></div><button class="icon-action" type="button" data-action="toggle-habit-copy" data-panel="hist-done-${h.id}" aria-expanded="false" title="${escapeHtml(t('copyHabitToDateBtn'))}" aria-label="${escapeHtml(t('copyHabitToDateBtn'))}">📋</button></div>${renderHabitCopyPanel(h.id, h.name, `hist-done-${h.id}`, today)}</div>`).join('')}
+      ${archive.missedHabits.length > 0 ? `<div class="summary-subhead">${escapeHtml(t('historyMissedHabitsTitle', { count: archive.missedHabits.length }))}</div>${archive.missedHabits.map((h) => `<div style="margin-bottom:8px"><div class="summary-check-item"><span>${escapeHtml(h.icon)}</span><div class="task-main"><strong>${escapeHtml(h.name)}</strong></div><div class="table-actions"><button class="btn btn-secondary btn-small" type="button" data-action="quick-copy-habit-today" data-id="${h.id}" title="${escapeHtml(t('copyHabitTodayQuick'))}">📋 ${escapeHtml(t('copyHabitTodayQuick'))}</button><button class="icon-action" type="button" data-action="toggle-habit-copy" data-panel="hist-${h.id}" aria-expanded="false" title="${escapeHtml(t('copyHabitToDateBtn'))}" aria-label="${escapeHtml(t('copyHabitToDateBtn'))}">📅</button></div></div>${renderHabitCopyPanel(h.id, h.name, `hist-${h.id}`, today)}</div>`).join('')}` : ''}
     </section>`
 
   return `

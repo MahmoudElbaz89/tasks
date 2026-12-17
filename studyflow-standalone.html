@@ -508,6 +508,75 @@ html[dir="rtl"] .calendar-task.high {
 .rules-alert p { margin: 0 0 10px; font-size: 11px; color: var(--text); opacity: .88; }
 .rules-code { margin: 0; padding: 11px 13px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); font-family: ui-monospace, Consolas, monospace; font-size: 11px; line-height: 1.45; overflow-x: auto; direction: ltr; text-align: left; }
 
+/* ---------- TickTick-Style Habit Form & Daily Summary / Wake-Up Routine ---------- */
+.habit-editor-stack { display: grid; gap: 14px; max-width: 620px; }
+.habit-card-block { padding: 18px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.habit-block-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.habit-block-head h3 { margin: 0; font-size: 14px; font-weight: 800; }
+.freq-tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.freq-tab { position: relative; padding: 6px 2px 10px; border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 800; letter-spacing: .5px; }
+.freq-tab.active { color: var(--accent); }
+.freq-tab.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2.5px; border-radius: 99px; background: var(--accent); }
+.day-circle-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.day-circle-btn { width: 40px; height: 40px; margin: 0 auto; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: 13px; font-weight: 800; transition: all .15s; }
+.day-circle-btn.selected { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 30%, transparent); }
+.setting-list-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.setting-list-row:first-child { padding-top: 0; }
+.setting-list-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.setting-list-row label { font-size: 13px; font-weight: 700; color: var(--text); }
+.setting-list-control { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.setting-list-control select, .setting-list-control input { min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text); font-size: 12px; }
+.section-pills-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.section-pill-btn { padding: 9px 15px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 700; transition: all .15s; }
+.section-pill-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.reminder-chip-list { display: grid; gap: 8px; margin-bottom: 10px; }
+.reminder-time-row { display: flex; align-items: center; gap: 8px; }
+.reminder-time-row input[type="time"] { max-width: 170px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text); }
+.toggle-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; cursor: pointer; }
+.toggle-switch { position: relative; width: 46px; height: 26px; flex: 0 0 auto; }
+.toggle-switch input { opacity: 0; width: 0; height: 0; }
+.toggle-slider { position: absolute; inset: 0; border-radius: 99px; background: var(--surface-3); border: 1px solid var(--border); transition: background .2s; }
+.toggle-slider::before { content: ""; position: absolute; width: 20px; height: 20px; left: 2px; top: 2px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0,0,0,.18); transition: transform .2s; }
+.toggle-switch input:checked + .toggle-slider { background: var(--accent); border-color: var(--accent); }
+.toggle-switch input:checked + .toggle-slider::before { transform: translateX(20px); }
+.habit-save-full { width: 100%; min-height: 46px; font-size: 14px; border-radius: 13px; }
+.habit-meta-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+
+/* Daily Summary & Wake-Up Routine */
+.wake-hero { padding: 22px 24px; margin-bottom: 20px; border-radius: var(--radius); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--surface)), var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); box-shadow: var(--shadow); }
+.wake-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.wake-hero h2 { margin: 0 0 4px; font-size: 18px; font-weight: 800; }
+.wake-hero p { margin: 0; color: var(--muted); font-size: 12px; max-width: 560px; }
+.wake-checklist-box { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.summary-check-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 11px; background: var(--surface-2); border: 1px solid var(--border); margin-bottom: 8px; }
+.summary-check-item.is-done { opacity: .72; }
+.summary-check-item.is-done strong { text-decoration: line-through; color: var(--muted); }
+.summary-subhead { margin: 16px 0 9px; font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+html[dir="rtl"] .summary-subhead { letter-spacing: 0; }
+@media (max-width: 960px) {
+  .summary-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- Daily Activity Log & 14-Day Strip (#/history) ---------- */
+.history-nav-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.history-nav-bar input[type="date"] { min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font-size: 12px; }
+.day-strip { display: grid; grid-template-columns: repeat(14, minmax(46px, 1fr)); gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 18px; }
+.day-strip-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); color: var(--muted); font-size: 10px; font-weight: 700; transition: all .15s; }
+.day-strip-btn strong { font-size: 13px; color: var(--text); }
+.day-strip-btn .strip-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--surface-3); }
+.day-strip-btn.has-activity .strip-dot { background: var(--success); }
+.day-strip-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.day-strip-btn.active strong { color: #fff; }
+.day-strip-btn.active .strip-dot { background: #fff; }
+.timeline-list { display: grid; gap: 8px; }
+.timeline-item { display: flex; align-items: flex-start; gap: 12px; padding: 11px 13px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
+.timeline-time { font-size: 11px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 44px; padding-top: 2px; }
+.timeline-icon { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 14px; flex: 0 0 auto; }
+.timeline-body { flex: 1; min-width: 0; }
+.timeline-body strong { display: block; font-size: 12px; overflow-wrap: anywhere; }
+.timeline-body small { display: block; color: var(--muted); font-size: 10px; margin-top: 2px; }
+
 /* ---------- Boot Loader (Firebase-first startup) ---------- */
 .boot-loader { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 24px; }
 .boot-loader[hidden] { display: none; }
@@ -596,6 +665,8 @@ const TRANSLATIONS = {
     navMatrix: 'Eisenhower',
     navPomodoro: 'Pomodoro',
     navHabits: 'Habits',
+    navSummary: 'Daily summary',
+    navHistory: 'Activity log',
     navSubjects: 'Subjects',
     navCalendar: 'Calendar',
     navData: 'Data & sync',
@@ -814,6 +885,7 @@ const TRANSLATIONS = {
     pomoSessionItem: '{minutes} min',
     pomoStopwatchBadge: 'Stopwatch',
     pomoTimerBadge: 'Pomodoro',
+    pomoHabitBadge: 'Habit study',
 
     // Habits
     habitsEyebrow: 'CONSISTENCY COMPOUNDS',
@@ -839,6 +911,125 @@ const TRANSLATIONS = {
     daysUnit: '{count} days',
     confirmDeleteHabit: 'Delete this habit and its check-in history?',
     toggleHabitDayAria: 'Toggle {name} on {date}',
+    habitFreqTitle: 'Frequency',
+    habitFreqDaily: 'DAILY',
+    habitFreqWeekly: 'WEEKLY',
+    habitFreqInterval: 'INTERVAL',
+    habitIntervalLabel: 'Repeat every (days)',
+    habitIntervalUnit: 'Every {days} days',
+    habitGoalLabel: 'Goal',
+    habitGoalAll: 'Achieve it all',
+    habitGoalAmount: 'Reach a target amount',
+    habitGoalAmountPlaceholder: 'e.g. 20',
+    habitGoalUnitPlaceholder: 'Unit (pages, min…)',
+    habitStartDateLabel: 'Start Date',
+    habitGoalDaysLabel: 'Goal Days',
+    habitGoalDaysForever: 'Forever',
+    habitGoalDaysN: '{days} days',
+    habitSectionTitle: 'Section',
+    habitSectionMorning: 'Start of Day (Wake-up)',
+    habitSectionAfternoon: 'Midday',
+    habitSectionNight: 'Night',
+    habitSectionOthers: 'Others',
+    habitAddSectionPrompt: 'Enter a new section name:',
+    habitReminderTitle: 'Reminder',
+    habitReminderAdd: '+ Add',
+    habitReminderEmpty: 'No reminder times yet. Tap "+ Add" to get notified on time.',
+    habitAutoLogLabel: 'Auto pop-up of habit log',
+    habitSaveBtn: 'Save',
+    habitLogPrompt: 'Quick habit log for "{name}" (optional note):',
+    habitLogSaved: 'Habit log saved.',
+    habitNotScheduledToday: 'Rest day',
+    habitDayLetters: 'M,T,W,T,F,S,S',
+    msgHabitReminderDue: 'Habit reminder: {icon} "{title}" ({time})!',
+
+    // Daily Summary & Wake-Up Routine (#/summary)
+    summaryEyebrow: 'DAILY BRIEFING & WAKE-UP ROUTINE',
+    summaryTitle: 'Daily summary',
+    summarySubtitle: 'Tie your morning routine to when you actually wake up, and review everything at the end of your day.',
+    wakeCardTitle: 'Just woke up?',
+    wakeCardSub: 'Tap the button whenever you wake up — no fixed clock required. We’ll show your Start-of-Day habits right away.',
+    wakeBtnIdle: '☀️ I’m awake — Start my day',
+    wakeBtnDone: '☀️ Awake since {time} · Show routine',
+    wakeTimeLabel: 'Choose / edit wake-up time',
+    saveWakeTimeBtn: 'Save wake time',
+    awakeSinceShort: '☀️ Awake since {time} ({hours}h {minutes}m)',
+    awakeSinceMinsOnly: '☀️ Awake since {time} ({minutes}m)',
+    wakeChecklistTitle: 'Your Start-of-Day routine (linked to wake-up)',
+    wakeChecklistEmpty: 'No habits are assigned to "Start of Day (Wake-up)" for today yet. Edit any habit and pick that section.',
+    startOfDayTitle: '🌅 Start of day plan',
+    startOfDaySub: 'What’s waiting for you first: wake-up habits, today’s tasks, and overdue items.',
+    endOfDayTitle: '🌙 End of day summary',
+    endOfDaySub: 'What actually happened today: completed work, night habits, focus minutes, and reflection.',
+    summaryTasksDoneLabel: 'Completed today ({count})',
+    summaryTasksLeftLabel: 'Still remaining ({count})',
+    summaryHabitsDoneLabel: 'Habits completed ({done}/{total})',
+    summaryNightHabitsLabel: 'Night / End-of-day habits',
+    summaryFocusTodayLabel: 'Focus logged today: {done} / {goal} min',
+    summaryDailyScoreLabel: 'Today’s completion: {percent}%',
+    summaryNoTasksToday: 'No tasks scheduled for today.',
+    summaryNoCompletedToday: 'No tasks completed yet today.',
+    summaryEveningNoteLabel: 'End-of-day reflection note',
+    summaryEveningNotePlaceholder: 'What went well today? What should you adjust tomorrow?',
+    summarySaveNoteBtn: 'Save daily note',
+    msgWakeRecorded: 'Good morning! Wake-up time logged ({time}) — here are your Start-of-Day habits.',
+    msgEveningNoteSaved: 'End-of-day note saved.',
+    dashWakeShortcut: '☀️ Just woke up?',
+    addToGoogleCal: 'Google Calendar',
+    exportIcsHabitsBtn: '📅 Export habits (.ics)',
+    exportIcsAllBtn: '📅 Export to phone calendar (.ics)',
+    exportSingleHabitIcs: 'Download .ics file',
+    msgIcsExported: 'Calendar file downloaded ({count} events). Open it on your phone to add to Google/Apple Calendar.',
+    errIcsEmpty: 'No habits or dated tasks to export yet.',
+    habitDurationLabel: 'Study time added on check-in (min)',
+    habitDurationPlaceholder: '0 = none',
+    habitDurationBadge: '⏱ {minutes}m study',
+    msgHabitStudyLogged: 'Added {minutes} min to today’s study time.',
+    summaryTodayHabitsTitle: 'Today’s habits ({count})',
+    summaryTodayTasksTitle: 'Today’s tasks ({count})',
+    summaryDeferredTasksTitle: 'Overdue & deferred tasks ({count})',
+    summaryScheduledFor: 'Scheduled: {day}',
+    summaryNoDeferred: 'No overdue or deferred tasks.',
+    summaryDoneTodayTitle: '✅ Done today',
+    summaryNotDoneTodayTitle: '⏳ Not done yet',
+    summaryNoHabitsToday: 'No habits scheduled for today.',
+    summaryNoHabitsDoneYet: 'No habits completed yet today.',
+    summaryAllHabitsDone: 'All today’s habits are completed!',
+    summaryAllTasksDone: 'All today’s tasks are completed!',
+
+    // Activity Log & Past Days History (#/history)
+    historyEyebrow: 'DAILY ARCHIVE & TIMELINE',
+    historyTitle: 'Activity log',
+    historySubtitle: 'Inspect any past day to see every task, habit, focus session, wake-up time, and note.',
+    historyPrevDay: 'Previous day',
+    historyNextDay: 'Next day',
+    historyPickDateAria: 'Choose date to inspect',
+    historyStatWake: 'Wake-up time',
+    historyStatNotLogged: 'Not logged',
+    historyStatTasks: 'Tasks done',
+    historyStatHabits: 'Habits done',
+    historyStatFocus: 'Study time',
+    historyFilterAll: 'All',
+    historyFilterTasks: 'Tasks',
+    historyFilterHabits: 'Habits',
+    historyFilterFocus: 'Focus',
+    historyFilterRoutine: 'Routine',
+    historyTimelineTitle: 'Day timeline ({count})',
+    historyTimelineSub: 'Every recorded action on {date}, newest first.',
+    historyEmptyDay: 'No activity recorded on this day.',
+    historyEveningNoteTitle: 'Evening reflection on this day',
+    historyMissedHabitsTitle: 'Missed habits on this day ({count})',
+    act_task_done: 'Completed task',
+    act_task_add: 'Added task',
+    act_task_stage: 'Started task',
+    act_subtask_done: 'Checked subtask',
+    act_task_delete: 'Deleted task',
+    act_habit_done: 'Completed habit',
+    act_habit_log: 'Habit note',
+    act_focus_session: 'Focus session',
+    act_wake_up: 'Woke up at',
+    act_evening_note: 'Evening reflection',
+    act_subject_add: 'Created subject',
 
     // Subjects
     subjectsEyebrow: 'YOUR STUDY COLLECTION',
@@ -901,6 +1092,20 @@ const TRANSLATIONS = {
     syncBadgeLive: '🟢 Live',
     syncBadgeSyncing: '🔄 Syncing…',
     syncBadgeOffline: '⚪ Offline',
+    syncBadgeOfflinePending: '⚪ Offline · {count} pending',
+    msgOfflineSynced: 'Back online! Synced {count} offline change(s) automatically.',
+    vaultPanelTitle: '🛡️ Automatic backup vault',
+    vaultPanelSub: 'Free daily cloud backups in Firebase (last 14 days) + local safety snapshots taken automatically before any sync replace.',
+    saveCloudBackupNowBtn: 'Save cloud backup now',
+    refreshBackupsBtn: 'Refresh list',
+    cloudBackupsSubhead: 'Daily Firebase backups (last 14 days)',
+    localSnapshotsSubhead: 'Local safety snapshots (last 5)',
+    noCloudBackupsYet: 'No daily cloud backups saved yet. Click "Save cloud backup now" or edit any item.',
+    noLocalSnapshotsYet: 'No local safety snapshots yet.',
+    restoreBackupBtn: 'Restore',
+    confirmRestoreBackup: 'Restore this backup snapshot? A safety snapshot of your current workspace will be saved first.',
+    msgCloudBackupSaved: 'Daily cloud backup saved for {date}.',
+    msgBackupRestored: 'Backup restored successfully ({subjects} subjects, {tasks} tasks).',
     syncBadgeRules: '🔒 Publish Rules',
     syncBadgeOff: '☁️ Sync off',
     syncBadgeError: '⚠️ Sync error',
@@ -999,6 +1204,8 @@ const TRANSLATIONS = {
     navMatrix: 'مصفوفة أيزنهاور',
     navPomodoro: 'مؤقت بومودورو',
     navHabits: 'متتبع العادات',
+    navSummary: 'الملخص اليومي',
+    navHistory: 'سجل الأيام',
     navSubjects: 'المواد الدراسية',
     navCalendar: 'التقويم',
     navData: 'البيانات والمزامنة',
@@ -1217,6 +1424,7 @@ const TRANSLATIONS = {
     pomoSessionItem: '{minutes} دقيقة',
     pomoStopwatchBadge: 'ساعة إيقاف',
     pomoTimerBadge: 'بومودورو',
+    pomoHabitBadge: 'عادة مذاكرة',
 
     // Habits
     habitsEyebrow: 'قوة العادات اليومية',
@@ -1242,6 +1450,125 @@ const TRANSLATIONS = {
     daysUnit: '{count} أيام',
     confirmDeleteHabit: 'هل تريد حذف هذه العادة وسجل أيامها؟',
     toggleHabitDayAria: 'تبديل إنجاز {name} في {date}',
+    habitFreqTitle: 'التكرار (Frequency)',
+    habitFreqDaily: 'يومي',
+    habitFreqWeekly: 'أسبوعي',
+    habitFreqInterval: 'كل فترة',
+    habitIntervalLabel: 'تكرار كل (عدد الأيام)',
+    habitIntervalUnit: 'كل {days} أيام',
+    habitGoalLabel: 'الهدف (Goal)',
+    habitGoalAll: 'إنجاز العادة بالكامل',
+    habitGoalAmount: 'تحقيق مقدار محدد',
+    habitGoalAmountPlaceholder: 'مثال: 20',
+    habitGoalUnitPlaceholder: 'الوحدة (صفحة، دقيقة…)',
+    habitStartDateLabel: 'تاريخ البداية',
+    habitGoalDaysLabel: 'مدة الهدف (أيام)',
+    habitGoalDaysForever: 'للأبد',
+    habitGoalDaysN: '{days} يوم',
+    habitSectionTitle: 'القسم (Section)',
+    habitSectionMorning: 'أول اليوم (عند الصحيان)',
+    habitSectionAfternoon: 'منتصف اليوم',
+    habitSectionNight: 'آخر اليوم',
+    habitSectionOthers: 'أخرى',
+    habitAddSectionPrompt: 'اكتب اسم القسم الجديد:',
+    habitReminderTitle: 'التنبيهات (Reminder)',
+    habitReminderAdd: '+ إضافة وقت',
+    habitReminderEmpty: 'لا توجد أوقات تنبيه بعد. اضغط "+ إضافة وقت" ليصلك إشعار في موعد العادة.',
+    habitAutoLogLabel: 'فتح نافذة تسجيل ملاحظة تلقائياً عند الإنجاز',
+    habitSaveBtn: 'حفظ',
+    habitLogPrompt: 'ملاحظة سريعة لإنجاز "{name}" اليوم (اختياري):',
+    habitLogSaved: 'تم حفظ ملاحظة العادة.',
+    habitNotScheduledToday: 'يوم راحة',
+    habitDayLetters: 'ن,ث,ر,خ,ج,س,ح',
+    msgHabitReminderDue: 'تذكير عادة: {icon} "{title}" ({time})!',
+
+    // Daily Summary & Wake-Up Routine (#/summary)
+    summaryEyebrow: 'الملخص اليومي وروتين الصحيان',
+    summaryTitle: 'الملخص اليومي',
+    summarySubtitle: 'اربط عاداتك بوقت صحيانك الفعلي بدل ساعة ثابتة، وتابع ما سيحدث أول اليوم وما أُنجز آخر اليوم.',
+    wakeCardTitle: 'صحيت دلوقتي؟',
+    wakeCardSub: 'اضغط على الزر في أي وقت تصحى فيه — حتى لو معاد نومك غير ثابت — ليفتح لك فوراً عادات أول اليوم.',
+    wakeBtnIdle: '☀️ أنا صحيت دلوقتي — ابدأ يومي',
+    wakeBtnDone: '☀️ صحيت الساعة {time} · عرض عادات أول اليوم',
+    wakeTimeLabel: 'اختر أو عدّل وقت الصحيان',
+    saveWakeTimeBtn: 'حفظ الوقت',
+    awakeSinceShort: '☀️ صاحي من {time} (بقالك {hours} س {minutes} د)',
+    awakeSinceMinsOnly: '☀️ صاحي من {time} (بقالك {minutes} د)',
+    wakeChecklistTitle: 'عادات أول اليوم (المربوطة بصحيانك)',
+    wakeChecklistEmpty: 'لا توجد عادات مخصصة لقسم "أول اليوم (عند الصحيان)" اليوم. عدّل أي عادة واختر هذا القسم.',
+    startOfDayTitle: '🌅 ماذا سيحدث في أول اليوم',
+    startOfDaySub: 'خطة بداية يومك: عادات الصحيان، ومهام اليوم، وأي مهام متأخرة.',
+    endOfDayTitle: '🌙 ملخص آخر اليوم — ماذا حدث اليوم',
+    endOfDaySub: 'حصيلة يومك بالكامل: المهام المنجزة والمتبقية، عادات آخر اليوم، ودقائق التركيز.',
+    summaryTasksDoneLabel: 'تم إنجازه اليوم ({count})',
+    summaryTasksLeftLabel: 'المتبقي لليوم ({count})',
+    summaryHabitsDoneLabel: 'العادات المنجزة اليوم ({done}/{total})',
+    summaryNightHabitsLabel: 'عادات آخر اليوم (قبل النوم)',
+    summaryFocusTodayLabel: 'التركيز المسجّل اليوم: {done} / {goal} دقيقة',
+    summaryDailyScoreLabel: 'نسبة إنجاز اليوم: {percent}%',
+    summaryNoTasksToday: 'لا توجد مهام مجدولة لهذا اليوم.',
+    summaryNoCompletedToday: 'لم تُنجز أي مهام بعد اليوم.',
+    summaryEveningNoteLabel: 'ملاحظة ختام اليوم',
+    summaryEveningNotePlaceholder: 'إيه اللي مشي كويس النهاردة؟ وإيه اللي حابب تحسّنه بكرة؟',
+    summarySaveNoteBtn: 'حفظ ملاحظة اليوم',
+    msgWakeRecorded: 'صباح الخير! تم تسجيل وقت صحيانك ({time}) — إليك عادات أول اليوم.',
+    msgEveningNoteSaved: 'تم حفظ ملاحظة آخر اليوم.',
+    dashWakeShortcut: '☀️ صحيت دلوقتي؟',
+    addToGoogleCal: 'تقويم جوجل',
+    exportIcsHabitsBtn: '📅 تصدير العادات للتقويم (.ics)',
+    exportIcsAllBtn: '📅 تصدير المواعيد للموبايل (.ics)',
+    exportSingleHabitIcs: 'تنزيل ملف .ics للعادة',
+    msgIcsExported: 'تم تنزيل ملف التقويم ({count} مواعيد). افتحه على موبايلك ليُضاف فوراً إلى تقويم جوجل أو الموبايل.',
+    errIcsEmpty: 'لا توجد عادات أو مهام بمواعيد لتصديرها بعد.',
+    habitDurationLabel: 'مدة العادة المضافة لوقت المذاكرة (دقيقة)',
+    habitDurationPlaceholder: '0 = بدون',
+    habitDurationBadge: '⏱ {minutes} د مذاكرة',
+    msgHabitStudyLogged: 'تمت إضافة {minutes} دقيقة إلى وقت المذاكرة اليوم.',
+    summaryTodayHabitsTitle: 'العادات المطلوبة النهاردة ({count})',
+    summaryTodayTasksTitle: 'مهام النهاردة ({count})',
+    summaryDeferredTasksTitle: 'المهام المؤجلة والمتأخرة ({count})',
+    summaryScheduledFor: 'الموعد المحدد: {day}',
+    summaryNoDeferred: 'لا توجد مهام مؤجلة أو متأخرة.',
+    summaryDoneTodayTitle: '✅ ما تم إنجازه اليوم',
+    summaryNotDoneTodayTitle: '⏳ ما لم يُنجز بعد',
+    summaryNoHabitsToday: 'لا توجد عادات مجدولة لليوم.',
+    summaryNoHabitsDoneYet: 'لم تُنجز أي عادات بعد اليوم.',
+    summaryAllHabitsDone: 'أنجزت كل عادات اليوم بنجاح!',
+    summaryAllTasksDone: 'أنجزت كل مهام اليوم!',
+
+    // Activity Log & Past Days History (#/history)
+    historyEyebrow: 'أرشيف الأيام والخط الزمني',
+    historyTitle: 'سجل الأيام والنشاط',
+    historySubtitle: 'استعرض أي يوم مضى لترى كل المهام والعادات وجلسات المذاكرة ووقت الصحيان والملاحظات بالساعة.',
+    historyPrevDay: 'اليوم السابق',
+    historyNextDay: 'اليوم التالي',
+    historyPickDateAria: 'اختر التاريخ لعرضه',
+    historyStatWake: 'وقت الصحيان',
+    historyStatNotLogged: 'غير مسجّل',
+    historyStatTasks: 'مهام منجزة',
+    historyStatHabits: 'عادات منجزة',
+    historyStatFocus: 'وقت المذاكرة',
+    historyFilterAll: 'الكل',
+    historyFilterTasks: 'المهام',
+    historyFilterHabits: 'العادات',
+    historyFilterFocus: 'التركيز',
+    historyFilterRoutine: 'الروتين',
+    historyTimelineTitle: 'الخط الزمني لليوم ({count})',
+    historyTimelineSub: 'كل الأنشطة المسجّلة بتاريخ {date} مرتبة من الأحدث.',
+    historyEmptyDay: 'لا توجد أنشطة مسجّلة في هذا اليوم.',
+    historyEveningNoteTitle: 'ملاحظة ختام هذا اليوم',
+    historyMissedHabitsTitle: 'عادات لم تُنجز في هذا اليوم ({count})',
+    act_task_done: 'إتمام مهمة',
+    act_task_add: 'إضافة مهمة',
+    act_task_stage: 'بدء تنفيذ مهمة',
+    act_subtask_done: 'إتمام خطوة فرعية',
+    act_task_delete: 'حذف مهمة',
+    act_habit_done: 'إنجاز عادة',
+    act_habit_log: 'ملاحظة عادة',
+    act_focus_session: 'جلسة تركيز',
+    act_wake_up: 'تسجيل الصحيان الساعة',
+    act_evening_note: 'ملاحظة آخر اليوم',
+    act_subject_add: 'إضافة مادة دراسية',
 
     // Subjects
     subjectsEyebrow: 'مجموعتك الدراسية',
@@ -1304,6 +1631,20 @@ const TRANSLATIONS = {
     syncBadgeLive: '🟢 متصل لحظياً',
     syncBadgeSyncing: '🔄 يزامن…',
     syncBadgeOffline: '⚪ أوفلاين',
+    syncBadgeOfflinePending: '⚪ أوفلاين · {count} معلّق',
+    msgOfflineSynced: 'عاد الإنترنت! تمت مزامنة {count} تعديلات أوفلاين تلقائياً.',
+    vaultPanelTitle: '🛡️ خزنة النسخ الاحتياطية التلقائية',
+    vaultPanelSub: 'نسخ يومية مجانية تلقائية في Firebase (آخر ١٤ يوماً) + لقطات أمان محلية تُحفظ تلقائياً قبل أي استبدال.',
+    saveCloudBackupNowBtn: 'حفظ نسخة سحابية الآن',
+    refreshBackupsBtn: 'تحديث القائمة',
+    cloudBackupsSubhead: 'النسخ اليومية في Firebase (آخر ١٤ يوماً)',
+    localSnapshotsSubhead: 'لقطات الأمان المحلية (آخر ٥ لقطات)',
+    noCloudBackupsYet: 'لا توجد نسخ سحابية يومية بعد. اضغط "حفظ نسخة سحابية الآن".',
+    noLocalSnapshotsYet: 'لا توجد لقطات أمان محلية بعد.',
+    restoreBackupBtn: 'استعادة',
+    confirmRestoreBackup: 'هل تريد استعادة هذه النسخة؟ سيتم حفظ لقطة أمان لبياناتك الحالية أولاً.',
+    msgCloudBackupSaved: 'تم حفظ النسخة الاحتياطية السحابية ليوم {date}.',
+    msgBackupRestored: 'تمت استعادة النسخة الاحتياطية بنجاح ({subjects} مواد، {tasks} مهام).',
     syncBadgeRules: '🔒 فعّل Rules',
     syncBadgeOff: '☁️ غير متزامن',
     syncBadgeError: '⚠️ خطأ اتصال',
@@ -1420,6 +1761,7 @@ const forwardArrow = () => isRtl() ? '←' : '→'
 const backArrow = () => isRtl() ? '→' : '←'
 const externalArrow = () => isRtl() ? '↖' : '↗'
 
+
 // Shared helpers (classic script: top-level consts are visible to the other scripts)
 
 const escapeHtml = (value) => String(value ?? '')
@@ -1438,6 +1780,14 @@ const todayKey = () => toDateKey(new Date())
 const currentTimeHHMM = () => {
   const now = new Date()
   return `${padNumber(now.getHours())}:${padNumber(now.getMinutes())}`
+}
+
+const getAwakeDurationParts = (wakeTimeHHMM) => {
+  if (!isValidTimeKey(wakeTimeHHMM)) return null
+  const [wakeHour, wakeMin] = wakeTimeHHMM.split(':').map(Number)
+  const now = new Date()
+  const diffMin = Math.max(0, (now.getHours() * 60 + now.getMinutes()) - (wakeHour * 60 + wakeMin))
+  return { hours: Math.floor(diffMin / 60), minutes: diffMin % 60 }
 }
 
 const parseDateKey = (key) => {
@@ -1597,10 +1947,13 @@ const sha256Hex = async (text) => {
   return pureSha256Hex(text)
 }
 
+
 // localStorage "database" supporting Tasks (subtasks, tags, repeat, pin, reminders),
 // Subjects, Habits (streaks), Focus Sessions (Pomodoro), and full JSON/Gist backup & merge.
 
 const DB_KEY = 'studyflow-db'
+const LOCAL_SNAPSHOTS_KEY = 'studyflow-safety-snapshots'
+const MAX_LOCAL_SNAPSHOTS = 5
 const DEFAULT_SUBJECT_COLOR = '#6259d9'
 const VALID_STATUSES = ['pending', 'in_progress', 'completed']
 const VALID_PRIORITIES = ['low', 'medium', 'high']
@@ -1616,6 +1969,9 @@ const createEmptyDb = () => ({
   habits: [],
   focusSessions: [],
   pomoSettings: { ...DEFAULT_POMO_SETTINGS },
+  customHabitSections: [],
+  dailyWakeLogs: {},
+  activityLog: [],
   nextId: 1,
   updatedAt: ''
 })
@@ -1682,8 +2038,11 @@ const loadDb = () => {
       pomoSettings: sanitizePomoSettings(saved.pomoSettings)
     }
     base.tasks = Array.isArray(base.tasks) ? base.tasks.map(ensureTaskDefaults) : []
-    base.habits = Array.isArray(base.habits) ? base.habits : []
+    base.habits = Array.isArray(base.habits) ? base.habits.map(ensureHabitDefaults) : []
     base.focusSessions = Array.isArray(base.focusSessions) ? base.focusSessions : []
+    base.customHabitSections = Array.isArray(base.customHabitSections) ? base.customHabitSections : []
+    base.dailyWakeLogs = base.dailyWakeLogs && typeof base.dailyWakeLogs === 'object' ? base.dailyWakeLogs : {}
+    base.activityLog = Array.isArray(base.activityLog) ? base.activityLog : []
     return base
   } catch (_) {
     return createEmptyDb()
@@ -1729,6 +2088,48 @@ const takeNextId = () => {
 
 const nowIso = () => new Date().toISOString()
 
+/* ---------- Daily Activity Log Engine (max 2000 events) ---------- */
+
+const MAX_ACTIVITY_ENTRIES = 2000
+
+const logActivity = (userId, { type, category, title, detail = '', minutes = 0, icon = '•', dateKey = todayKey(), time = currentTimeHHMM() }) => {
+  if (!Array.isArray(database.activityLog)) database.activityLog = []
+  database.activityLog.push({
+    id: takeNextId(),
+    userId,
+    dateKey: isValidDateKey(dateKey) ? dateKey : todayKey(),
+    time: isValidTimeKey(time) ? time : currentTimeHHMM(),
+    timestamp: nowIso(),
+    type: String(type || 'event'),
+    category: String(category || 'routine'),
+    title: String(title || '').trim().slice(0, 180),
+    detail: String(detail || '').trim().slice(0, 260),
+    minutes: Math.max(0, Math.round(Number(minutes) || 0)),
+    icon: String(icon || '•').slice(0, 4)
+  })
+  if (database.activityLog.length > MAX_ACTIVITY_ENTRIES) {
+    database.activityLog = database.activityLog.slice(-MAX_ACTIVITY_ENTRIES)
+  }
+}
+
+const getActivityLog = (userId, dateKey = '') => {
+  const list = Array.isArray(database.activityLog) ? database.activityLog : []
+  return list.filter((entry) => entry.userId === userId && (!dateKey || entry.dateKey === dateKey))
+}
+
+const getDayArchive = (userId, dateKey = todayKey()) => {
+  const safeDate = isValidDateKey(dateKey) ? dateKey : todayKey()
+  const events = getActivityLog(userId, safeDate).sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''))
+  const allTasks = getTasks(userId)
+  const completedTasks = allTasks.filter((task) => task.status === 'completed' && task.completedAt?.slice(0, 10) === safeDate)
+  const scheduledHabits = getHabits(userId).map(ensureHabitDefaults).filter((habit) => isHabitScheduledOnDate(habit, safeDate))
+  const completedHabits = scheduledHabits.filter((habit) => (habit.checkins || []).includes(safeDate))
+  const missedHabits = scheduledHabits.filter((habit) => !(habit.checkins || []).includes(safeDate))
+  const focusMinutes = getFocusMinutesForDate(userId, safeDate)
+  const wakeLog = getWakeLog(safeDate)
+  return { dateKey: safeDate, wakeLog, events, completedTasks, scheduledHabits, completedHabits, missedHabits, focusMinutes }
+}
+
 /* ---------- Local profile ---------- */
 
 const getCurrentUser = () => database.profile
@@ -1752,6 +2153,7 @@ const saveSubject = (userId, subjectId, { name, description, color }) => {
     Object.assign(existing, { name, description, color, updatedAt: nowIso() })
   } else {
     database.subjects.push({ id: takeNextId(), userId, name, description, color, createdAt: nowIso(), updatedAt: nowIso() })
+    logActivity(userId, { type: 'subject_add', category: 'tasks', title: name, icon: '▤' })
   }
   saveDb()
 }
@@ -1884,6 +2286,7 @@ const saveTask = (userId, taskId, fields) => {
     updatedAt: stamp
   })
   database.tasks.push(created)
+  logActivity(userId, { type: 'task_add', category: 'tasks', title: created.title, detail: getSubjectName(userId, created.subjectId), icon: '＋' })
   saveDb()
   return created
 }
@@ -1898,6 +2301,9 @@ const setTaskStatus = (userId, taskId, nextStatus) => {
   let spawned = null
   if (!wasCompleted && nextStatus === 'completed') {
     spawned = spawnNextRecurringTask(task)
+    logActivity(userId, { type: 'task_done', category: 'tasks', title: task.title, detail: getSubjectName(userId, task.subjectId), icon: '✓' })
+  } else if (nextStatus === 'in_progress') {
+    logActivity(userId, { type: 'task_stage', category: 'tasks', title: task.title, icon: '▶' })
   }
   saveDb()
   return { task, spawned }
@@ -1926,6 +2332,9 @@ const toggleSubtaskStatus = (userId, taskId, subtaskId) => {
   if (!sub) return null
   sub.done = !sub.done
   task.updatedAt = nowIso()
+  if (sub.done) {
+    logActivity(userId, { type: 'subtask_done', category: 'tasks', title: sub.title, detail: task.title, icon: '☑' })
+  }
   saveDb()
   return task
 }
@@ -1938,41 +2347,125 @@ const markTaskReminded = (userId, taskId) => {
 }
 
 const deleteTask = (userId, taskId) => {
+  const existing = getTask(userId, taskId)
   database.tasks = database.tasks.filter((task) => !(task.userId === userId && task.id === taskId))
+  if (existing) {
+    logActivity(userId, { type: 'task_delete', category: 'tasks', title: existing.title, icon: '🗑' })
+  }
   saveDb()
 }
 
-/* ---------- Habits & Streak Engine ---------- */
+/* ---------- Habits, Schedules, Sections, Logs & Wake-Up Engine ---------- */
+
+const VALID_HABIT_FREQ = ['daily', 'weekly', 'interval']
+const ALL_WEEK_DAYS = [0, 1, 2, 3, 4, 5, 6] // 0 = Mon .. 6 = Sun
+
+const getMondayDayIndex = (dateKey) => (parseDateKey(dateKey).getDay() + 6) % 7
+
+const normalizeHabitDays = (rawDays) => {
+  const list = coerceToArray(rawDays)
+    .map((d) => Number(d))
+    .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+  const unique = [...new Set(list)].sort((a, b) => a - b)
+  return unique.length > 0 ? unique : [...ALL_WEEK_DAYS]
+}
+
+const normalizeHabitReminders = (rawReminders) => {
+  const list = coerceToArray(rawReminders)
+    .map((item) => String(item || '').trim())
+    .filter((item) => isValidTimeKey(item))
+  return [...new Set(list)].sort()
+}
+
+const ensureHabitDefaults = (habit) => {
+  const freq = VALID_HABIT_FREQ.includes(habit?.frequencyType) ? habit.frequencyType : 'daily'
+  const rawGoalDays = habit?.goalDays
+  const goalDays = rawGoalDays === 'forever' || !rawGoalDays
+    ? 'forever'
+    : Math.max(1, Math.min(3650, Math.round(Number(rawGoalDays) || 30)))
+  const rawStart = typeof habit?.startDate === 'string' && isValidDateKey(habit.startDate)
+    ? habit.startDate
+    : (typeof habit?.createdAt === 'string' && isValidDateKey(habit.createdAt.slice(0, 10)) ? habit.createdAt.slice(0, 10) : todayKey())
+  const logs = habit?.logs && typeof habit.logs === 'object' ? habit.logs : {}
+
+  return {
+    ...habit,
+    icon: String(habit?.icon || '🔥').trim().slice(0, 4) || '🔥',
+    color: /^#[0-9a-fA-F]{6}$/.test(String(habit?.color || '')) ? habit.color : DEFAULT_SUBJECT_COLOR,
+    frequencyType: freq,
+    daysOfWeek: normalizeHabitDays(habit?.daysOfWeek),
+    targetPerWeek: Math.max(1, Math.min(7, Number(habit?.targetPerWeek) || 7)),
+    intervalDays: Math.max(2, Math.min(30, Number(habit?.intervalDays) || 2)),
+    goalType: habit?.goalType === 'amount' ? 'amount' : 'all',
+    goalAmount: Math.max(1, Math.min(9999, Number(habit?.goalAmount) || 1)),
+    goalUnit: String(habit?.goalUnit || '').trim().slice(0, 24),
+    durationMinutes: Math.max(0, Math.min(480, Math.round(Number(habit?.durationMinutes) || 0))),
+    startDate: rawStart,
+    goalDays,
+    section: String(habit?.section || 'others').trim().slice(0, 40) || 'others',
+    reminders: normalizeHabitReminders(habit?.reminders),
+    autoLogPopup: Boolean(habit?.autoLogPopup),
+    logs,
+    checkins: [...new Set(coerceToArray(habit?.checkins).filter((d) => typeof d === 'string' && isValidDateKey(d)))].sort()
+  }
+}
+
+const isHabitScheduledOnDate = (habit, dateKey = todayKey()) => {
+  const clean = ensureHabitDefaults(habit)
+  if (dateKey < clean.startDate) return false
+  if (clean.goalDays !== 'forever') {
+    const elapsed = daysBetween(clean.startDate, dateKey)
+    if (elapsed >= clean.goalDays) return false
+  }
+  if (clean.frequencyType === 'daily') {
+    return clean.daysOfWeek.includes(getMondayDayIndex(dateKey))
+  }
+  if (clean.frequencyType === 'interval') {
+    const diff = daysBetween(clean.startDate, dateKey)
+    return diff >= 0 && (diff % clean.intervalDays === 0)
+  }
+  return true
+}
+
+const getCustomHabitSections = () => Array.isArray(database.customHabitSections) ? database.customHabitSections : []
+
+const addCustomHabitSection = (name) => {
+  const clean = String(name || '').trim().slice(0, 32)
+  if (!clean) return ''
+  const builtIns = ['morning', 'afternoon', 'night', 'others']
+  if (builtIns.includes(clean.toLowerCase())) return clean.toLowerCase()
+  if (!Array.isArray(database.customHabitSections)) database.customHabitSections = []
+  const exists = database.customHabitSections.find((item) => item.toLowerCase() === clean.toLowerCase())
+  if (exists) return exists
+  database.customHabitSections.push(clean)
+  saveDb()
+  return clean
+}
 
 const getHabits = (userId) => database.habits.filter((habit) => habit.userId === userId)
 
 const getHabit = (userId, habitId) => database.habits.find((habit) => habit.userId === userId && habit.id === habitId) || null
 
-const saveHabit = (userId, habitId, { name, icon, color, targetPerWeek }) => {
-  const cleanColor = /^#[0-9a-fA-F]{6}$/.test(color) ? color : DEFAULT_SUBJECT_COLOR
-  const cleanTarget = Math.max(1, Math.min(7, Number(targetPerWeek) || 7))
-  const cleanIcon = String(icon || '🔥').trim().slice(0, 4) || '🔥'
+const saveHabit = (userId, habitId, fields) => {
   const existing = habitId ? getHabit(userId, habitId) : null
+  const stamp = nowIso()
+  const baseFields = ensureHabitDefaults({
+    ...(existing || {}),
+    ...fields,
+    name: String(fields.name || '').trim().slice(0, 80)
+  })
 
   if (existing) {
-    Object.assign(existing, {
-      name,
-      icon: cleanIcon,
-      color: cleanColor,
-      targetPerWeek: cleanTarget,
-      updatedAt: nowIso()
-    })
+    Object.assign(existing, baseFields, { id: existing.id, userId, updatedAt: stamp })
   } else {
     database.habits.push({
+      ...baseFields,
       id: takeNextId(),
       userId,
-      name,
-      icon: cleanIcon,
-      color: cleanColor,
-      targetPerWeek: cleanTarget,
       checkins: [],
-      createdAt: nowIso(),
-      updatedAt: nowIso()
+      logs: {},
+      createdAt: stamp,
+      updatedAt: stamp
     })
   }
   saveDb()
@@ -1987,12 +2480,91 @@ const toggleHabitCheckin = (userId, habitId, dateKey = todayKey()) => {
   const habit = getHabit(userId, habitId)
   if (!habit || !isValidDateKey(dateKey)) return null
   const set = new Set(habit.checkins || [])
-  if (set.has(dateKey)) set.delete(dateKey)
-  else set.add(dateKey)
+  const nowChecked = !set.has(dateKey)
+  if (nowChecked) set.add(dateKey)
+  else set.delete(dateKey)
   habit.checkins = [...set].sort()
+  habit.updatedAt = nowIso()
+
+  // Sync habit study duration with daily focusSessions (add on check, remove on uncheck)
+  database.focusSessions = database.focusSessions.filter(
+    (session) => !(session.userId === userId && session.habitId === habit.id && (session.dateKey || session.completedAt?.slice(0, 10)) === dateKey)
+  )
+  const durationMin = Math.max(0, Math.round(Number(habit.durationMinutes) || 0))
+  let loggedMinutes = 0
+  if (nowChecked && durationMin > 0) {
+    database.focusSessions.push({
+      id: takeNextId(),
+      userId,
+      taskId: null,
+      subjectId: null,
+      habitId: habit.id,
+      taskTitle: `${habit.icon} ${habit.name}`,
+      durationMinutes: durationMin,
+      mode: 'habit',
+      dateKey,
+      completedAt: nowIso()
+    })
+    loggedMinutes = durationMin
+  }
+  if (nowChecked) {
+    logActivity(userId, {
+      type: 'habit_done',
+      category: 'habits',
+      title: habit.name,
+      minutes: loggedMinutes,
+      icon: habit.icon || '🔥',
+      dateKey
+    })
+  }
+
+  saveDb()
+  return { habit, checked: nowChecked, loggedMinutes }
+}
+
+const saveHabitLog = (userId, habitId, dateKey, note) => {
+  const habit = getHabit(userId, habitId)
+  if (!habit || !isValidDateKey(dateKey)) return null
+  if (!habit.logs || typeof habit.logs !== 'object') habit.logs = {}
+  const cleanNote = String(note || '').trim().slice(0, 300)
+  if (cleanNote) {
+    habit.logs[dateKey] = cleanNote
+    logActivity(userId, { type: 'habit_log', category: 'habits', title: habit.name, detail: cleanNote, icon: '📝', dateKey })
+  } else {
+    delete habit.logs[dateKey]
+  }
   habit.updatedAt = nowIso()
   saveDb()
   return habit
+}
+
+const getWakeLog = (dateKey = todayKey()) => {
+  const logs = database.dailyWakeLogs || {}
+  return logs[dateKey] || { wakeTime: '', eveningNote: '' }
+}
+
+const setWakeUpTime = (dateKey = todayKey(), timeHHMM = currentTimeHHMM()) => {
+  if (!isValidTimeKey(timeHHMM)) return null
+  if (!database.dailyWakeLogs || typeof database.dailyWakeLogs !== 'object') database.dailyWakeLogs = {}
+  const existing = database.dailyWakeLogs[dateKey] || {}
+  database.dailyWakeLogs[dateKey] = { ...existing, wakeTime: timeHHMM, wokenAt: nowIso() }
+  logActivity(database.profile.id, { type: 'wake_up', category: 'routine', title: timeHHMM, icon: '☀️', dateKey, time: timeHHMM })
+  saveDb()
+  return database.dailyWakeLogs[dateKey]
+}
+
+const recordWakeUpNow = (dateKey = todayKey()) => setWakeUpTime(dateKey, currentTimeHHMM())
+
+const saveEveningNote = (dateKey, note) => {
+  if (!database.dailyWakeLogs || typeof database.dailyWakeLogs !== 'object') database.dailyWakeLogs = {}
+  const existing = database.dailyWakeLogs[dateKey] || {}
+  const cleanNote = String(note || '').trim().slice(0, 1000)
+  database.dailyWakeLogs[dateKey] = { ...existing, eveningNote: cleanNote }
+  if (cleanNote) {
+    logActivity(database.profile.id, { type: 'evening_note', category: 'routine', title: cleanNote.slice(0, 120), icon: '🌙', dateKey })
+  }
+  saveDb()
+  return database.dailyWakeLogs[dateKey]
 }
 
 const computeHabitStats = (habit) => {
@@ -2059,6 +2631,14 @@ const recordFocusSession = (userId, { taskId, durationMinutes, mode = 'pomo' }) 
     completedAt: nowIso()
   }
   database.focusSessions.push(entry)
+  logActivity(userId, {
+    type: 'focus_session',
+    category: 'focus',
+    title: entry.taskTitle || 'Pomodoro',
+    minutes: entry.durationMinutes,
+    icon: '🍅',
+    dateKey: entry.dateKey
+  })
   saveDb()
   return entry
 }
@@ -2096,6 +2676,43 @@ const exportBackupPayload = () => ({
   exportedAt: nowIso(),
   data: JSON.parse(JSON.stringify(database))
 })
+
+/* ---------- Automatic Local Safety Snapshots (last 5) ---------- */
+
+const getLocalSafetySnapshots = () => {
+  try {
+    const raw = localStorage.getItem(LOCAL_SNAPSHOTS_KEY)
+    const list = raw ? JSON.parse(raw) : []
+    return Array.isArray(list) ? list : []
+  } catch (_) {
+    return []
+  }
+}
+
+const createLocalSafetySnapshot = (reason = 'auto') => {
+  if (!hasAnyWorkspaceItems()) return null
+  const existing = getLocalSafetySnapshots()
+  const entry = {
+    id: `snap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    reason,
+    savedAt: nowIso(),
+    tasksCount: database.tasks.length,
+    habitsCount: database.habits.length,
+    subjectsCount: database.subjects.length,
+    payload: exportBackupPayload()
+  }
+  const updated = [entry, ...existing].slice(0, MAX_LOCAL_SNAPSHOTS)
+  try {
+    localStorage.setItem(LOCAL_SNAPSHOTS_KEY, JSON.stringify(updated))
+  } catch (_) {}
+  return entry
+}
+
+const restoreLocalSafetySnapshot = (snapshotId) => {
+  const found = getLocalSafetySnapshots().find((item) => item.id === snapshotId)
+  if (!found?.payload) return { ok: false }
+  return importBackupPayload(found.payload, 'replace', { skipSnapshot: true })
+}
 
 const sanitizeSubjectRecord = (raw, userId, fallbackId) => {
   if (!raw || typeof raw !== 'object') return null
@@ -2153,21 +2770,15 @@ const sanitizeHabitRecord = (raw, userId, fallbackId) => {
   if (!raw || typeof raw !== 'object') return null
   const name = String(raw.name ?? '').trim().slice(0, 80)
   if (name.length < 1) return null
-  const color = /^#[0-9a-fA-F]{6}$/.test(String(raw.color ?? '')) ? String(raw.color) : DEFAULT_SUBJECT_COLOR
-  const rawCheckins = coerceToArray(raw.checkins)
-  const checkins = [...new Set(rawCheckins.filter((d) => typeof d === 'string' && isValidDateKey(d)))].sort()
   const stamp = nowIso()
-  return {
+  return ensureHabitDefaults({
+    ...raw,
     id: Number(raw.id) > 0 ? Number(raw.id) : fallbackId,
     userId,
     name,
-    icon: String(raw.icon || '🔥').trim().slice(0, 4) || '🔥',
-    color,
-    targetPerWeek: Math.max(1, Math.min(7, Number(raw.targetPerWeek) || 7)),
-    checkins,
     createdAt: typeof raw.createdAt === 'string' && raw.createdAt ? raw.createdAt : stamp,
     updatedAt: typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : stamp
-  }
+  })
 }
 
 const sanitizeFocusSessionRecord = (raw, userId, fallbackId) => {
@@ -2180,9 +2791,10 @@ const sanitizeFocusSessionRecord = (raw, userId, fallbackId) => {
     userId,
     taskId: Number(raw.taskId) || null,
     subjectId: Number(raw.subjectId) || null,
+    habitId: Number(raw.habitId) || null,
     taskTitle: String(raw.taskTitle ?? '').trim().slice(0, 180),
     durationMinutes,
-    mode: raw.mode === 'stopwatch' ? 'stopwatch' : 'pomo',
+    mode: ['pomo', 'stopwatch', 'habit'].includes(raw.mode) ? raw.mode : 'pomo',
     dateKey: isValidDateKey(rawDateKey) ? rawDateKey : todayKey(),
     completedAt
   }
@@ -2254,7 +2866,27 @@ const normalizeBackupPayload = (rawPayload, targetUserId) => {
 
   const importedName = typeof source.profile?.name === 'string' ? source.profile.name.trim().slice(0, 80) : ''
   const pomoSettings = source.pomoSettings ? sanitizePomoSettings(source.pomoSettings) : null
-  return { profileName: importedName, subjects, tasks, habits, focusSessions, pomoSettings }
+  const customHabitSections = coerceToArray(source.customHabitSections)
+    .map((s) => String(s || '').trim().slice(0, 32))
+    .filter(Boolean)
+  const dailyWakeLogs = source.dailyWakeLogs && typeof source.dailyWakeLogs === 'object' ? source.dailyWakeLogs : {}
+  const activityLog = coerceToArray(source.activityLog)
+    .filter((item) => item && typeof item === 'object' && item.dateKey)
+    .map((item) => ({
+      id: Number(item.id) > 0 ? Number(item.id) : seq++,
+      userId: targetUserId,
+      dateKey: isValidDateKey(item.dateKey) ? item.dateKey : todayKey(),
+      time: isValidTimeKey(item.time) ? item.time : '00:00',
+      timestamp: typeof item.timestamp === 'string' ? item.timestamp : nowIso(),
+      type: String(item.type || 'event'),
+      category: String(item.category || 'routine'),
+      title: String(item.title || '').slice(0, 180),
+      detail: String(item.detail || '').slice(0, 260),
+      minutes: Math.max(0, Math.round(Number(item.minutes) || 0)),
+      icon: String(item.icon || '•').slice(0, 4)
+    }))
+    .slice(-MAX_ACTIVITY_ENTRIES)
+  return { profileName: importedName, subjects, tasks, habits, focusSessions, pomoSettings, customHabitSections, dailyWakeLogs, activityLog }
 }
 
 const importBackupPayload = (payload, mode = 'merge', options = {}) => {
@@ -2270,17 +2902,32 @@ const importBackupPayload = (payload, mode = 'merge', options = {}) => {
   }
 
   if (mode === 'replace') {
+    if (!options.skipSnapshot) createLocalSafetySnapshot(options.snapshotReason || 'before-replace')
+
+    // Preserve local history & daily wake logs (union merge) so past days are NEVER wiped accidentally
+    const mergedWakeLogs = { ...(database.dailyWakeLogs || {}), ...(normalized.dailyWakeLogs || {}) }
+    const mergedActivity = Array.isArray(database.activityLog) ? [...database.activityLog] : []
+    ;(normalized.activityLog || []).forEach((incoming) => {
+      const dup = mergedActivity.some((ex) => ex.timestamp === incoming.timestamp && ex.type === incoming.type && ex.title === incoming.title)
+      if (!dup) mergedActivity.push(incoming)
+    })
+    const trimmedActivity = mergedActivity.slice(-MAX_ACTIVITY_ENTRIES)
+
     const maxId = [
       ...normalized.subjects,
       ...normalized.tasks,
       ...normalized.habits,
-      ...normalized.focusSessions
-    ].reduce((max, item) => Math.max(max, item.id), userId)
+      ...normalized.focusSessions,
+      ...trimmedActivity
+    ].reduce((max, item) => Math.max(max, item.id || 0), userId)
 
     database.subjects = normalized.subjects
     database.tasks = normalized.tasks
     database.habits = normalized.habits
     database.focusSessions = normalized.focusSessions
+    database.customHabitSections = [...new Set([...(database.customHabitSections || []), ...(normalized.customHabitSections || [])])]
+    database.dailyWakeLogs = mergedWakeLogs
+    database.activityLog = trimmedActivity
     database.nextId = maxId + 1
     saveDb({ silent: Boolean(options.silent), updatedAt: options.remoteUpdatedAt })
     return {
@@ -2348,6 +2995,17 @@ const importBackupPayload = (payload, mode = 'merge', options = {}) => {
     if (!exists) database.focusSessions.push({ ...incoming, id: takeNextId(), userId })
   })
 
+  database.customHabitSections = [...new Set([...(database.customHabitSections || []), ...(normalized.customHabitSections || [])])]
+  database.dailyWakeLogs = { ...(normalized.dailyWakeLogs || {}), ...(database.dailyWakeLogs || {}) }
+  if (!Array.isArray(database.activityLog)) database.activityLog = []
+  ;(normalized.activityLog || []).forEach((incoming) => {
+    const dup = database.activityLog.some((ex) => ex.timestamp === incoming.timestamp && ex.type === incoming.type && ex.title === incoming.title)
+    if (!dup) database.activityLog.push({ ...incoming, id: takeNextId(), userId })
+  })
+  if (database.activityLog.length > MAX_ACTIVITY_ENTRIES) {
+    database.activityLog = database.activityLog.slice(-MAX_ACTIVITY_ENTRIES)
+  }
+
   saveDb({ silent: Boolean(options.silent) })
   return {
     ok: true,
@@ -2356,6 +3014,7 @@ const importBackupPayload = (payload, mode = 'merge', options = {}) => {
     habitsCount: getHabits(userId).length
   }
 }
+
 
 // TickTick-style Smart Quick-Add parser (Arabic & English), Eisenhower Matrix logic & Reminders
 
@@ -2556,6 +3215,23 @@ const requestBrowserNotifications = async () => {
 
 let reminderTimerId = null
 
+const getHabitRemindedSet = (today) => {
+  try {
+    const raw = sessionStorage.getItem(`studyflow-habit-reminded-${today}`)
+    return new Set(raw ? JSON.parse(raw) : [])
+  } catch (_) {
+    return new Set()
+  }
+}
+
+const markHabitReminderFired = (today, key) => {
+  try {
+    const set = getHabitRemindedSet(today)
+    set.add(key)
+    sessionStorage.setItem(`studyflow-habit-reminded-${today}`, JSON.stringify([...set]))
+  } catch (_) {}
+}
+
 const checkDueReminders = (onReminder) => {
   const user = getCurrentUser()
   if (!user) return
@@ -2571,8 +3247,30 @@ const checkDueReminders = (onReminder) => {
           new Notification('StudyFlow', { body: `⏰ ${task.title} (${task.dueTime})` })
         } catch (_) {}
       }
-      if (onReminder) onReminder(task)
+      if (onReminder) onReminder({ kind: 'task', title: task.title, time: task.dueTime })
     }
+  })
+
+  // Check scheduled habits with reminder times for today
+  const firedHabits = getHabitRemindedSet(today)
+  getHabits(user.id).forEach((habit) => {
+    const clean = ensureHabitDefaults(habit)
+    if (!clean.reminders.length || !isHabitScheduledOnDate(clean, today)) return
+    if ((clean.checkins || []).includes(today)) return
+    clean.reminders.forEach((time) => {
+      const fireKey = `${clean.id}:${time}`
+      if (firedHabits.has(fireKey)) return
+      if (time <= nowTime) {
+        markHabitReminderFired(today, fireKey)
+        if (canUseBrowserNotifications() && Notification.permission === 'granted') {
+          try {
+            new Notification('StudyFlow', { body: `${clean.icon} ${clean.name} (${time})` })
+          } catch (_) {}
+        }
+        if (typeof playCompletionChime === 'function') playCompletionChime()
+        if (onReminder) onReminder({ kind: 'habit', icon: clean.icon, title: clean.name, time })
+      }
+    })
   })
 }
 
@@ -2581,6 +3279,7 @@ const startReminderWatcher = (onReminder) => {
   checkDueReminders(onReminder)
   reminderTimerId = setInterval(() => checkDueReminders(onReminder), 25000)
 }
+
 
 // Pomodoro Focus Timer, Stopwatch & Procedural Web Audio White-Noise Engine
 
@@ -2839,6 +3538,7 @@ const selectPomodoroTask = (taskId) => {
   pomoState.selectedTaskId = Number(taskId) || null
 }
 
+
 // Database-First Real-Time Firebase Sync (Official WebSocket SDK + 4s Heartbeat + Offline Queue)
 // Immune to device clock skew, empty-array stripping, and mobile keyboard auto-capitalization.
 
@@ -2871,7 +3571,9 @@ const createDefaultFirebaseConfig = () => ({
   roomId: SHARED_ROOM_ID,
   lastChangeId: '',
   lastSyncedAt: '',
-  pendingPush: false
+  lastDailyBackupDate: '',
+  pendingPush: false,
+  pendingChangesCount: 0
 })
 
 const loadFirebaseConfig = () => {
@@ -2942,13 +3644,24 @@ const firebaseLiveState = {
 
 let statusChangeCallback = null
 let remoteDataAppliedCallback = null
+let offlineFlushedCallback = null
 let activeRealtimeUnsub = null
 let activeEventSource = null
 let heartbeatTimer = null
+let offlineRetryTimer = null
 let pushDebounceTimer = null
 let isApplyingRemote = false
 let isPushingNow = false
 const ownChangeIds = new Set()
+
+const onFirebaseOfflineFlush = (callback) => {
+  offlineFlushedCallback = callback
+}
+
+const getPendingOfflineCount = () => {
+  const cfg = loadFirebaseConfig()
+  return cfg.pendingPush ? Math.max(1, Number(cfg.pendingChangesCount) || 0) : 0
+}
 
 // Where the data on screen currently comes from: 'firebase' (loaded/confirmed from DB) or 'local' (offline cache only)
 let lastDataSource = 'local'
@@ -2977,6 +3690,11 @@ const setSyncStatus = (status, detail = '') => {
 
 const getRoomEndpoint = (config) => `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}.json`
 const getChangeIdEndpoint = (config) => `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}/changeId.json`
+const getBackupsEndpoint = (config, dateKey = '') => dateKey
+  ? `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}/backups/${dateKey}.json`
+  : `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}/backups.json`
+const getDayHistoryEndpoint = (config, dateKey) =>
+  `${normalizeDbUrl(config.dbUrl)}/rooms/${config.roomId}/days/${dateKey}.json`
 
 const deriveRoomId = async (syncCode) => {
   const clean = normalizeSyncCode(syncCode)
@@ -3000,7 +3718,13 @@ const buildCloudEnvelope = (changeId) => {
   }
 }
 
-const applyRemoteEnvelope = (envelope, { force = false, mode = 'replace' } = {}) => {
+const isEnvelopeEffectivelyEmpty = (envelope) => {
+  const normalized = normalizeBackupPayload(envelope, getCurrentUser().id)
+  if (!normalized) return true
+  return normalized.subjects.length === 0 && normalized.tasks.length === 0 && normalized.habits.length === 0
+}
+
+const applyRemoteEnvelope = (envelope, { force = false, mode = 'replace', allowEmpty = false } = {}) => {
   if (!envelope || typeof envelope !== 'object') return false
   const remoteChangeId = envelope.changeId || ''
 
@@ -3011,10 +3735,17 @@ const applyRemoteEnvelope = (envelope, { force = false, mode = 'replace' } = {})
     if (remoteChangeId && remoteChangeId === lastApplied) return false
   }
 
+  // Empty-Overwrite Guard: NEVER let an empty cloud room wipe existing local user data!
+  if (!allowEmpty && mode === 'replace' && hasAnyWorkspaceItems() && isEnvelopeEffectivelyEmpty(envelope)) {
+    scheduleRealtimePush()
+    return false
+  }
+
   isApplyingRemote = true
   try {
     const result = importBackupPayload(envelope, mode, {
       silent: true,
+      snapshotReason: 'cloud-sync',
       remoteUpdatedAt: envelope.updatedAt || nowIso()
     })
     if (!result.ok) return false
@@ -3022,7 +3753,8 @@ const applyRemoteEnvelope = (envelope, { force = false, mode = 'replace' } = {})
     saveFirebaseConfig({
       lastChangeId: remoteChangeId || generateChangeId(),
       lastSyncedAt: nowIso(),
-      pendingPush: false
+      pendingPush: false,
+      pendingChangesCount: 0
     })
     if (remoteDataAppliedCallback) remoteDataAppliedCallback(result)
     return true
@@ -3049,8 +3781,9 @@ const pushToFirebaseNow = async () => {
 
   try {
     const envelope = buildCloudEnvelope(changeId)
+    // Use PATCH (not PUT!) so child nodes /backups/* and /days/* are NEVER wiped!
     const response = await fetch(getRoomEndpoint(config), {
-      method: 'PUT',
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(envelope)
     })
@@ -3062,14 +3795,18 @@ const pushToFirebaseNow = async () => {
       setSyncStatus('error', `HTTP ${response.status}`)
       return false
     }
+    const flushedCount = config.pendingPush ? Math.max(1, Number(config.pendingChangesCount) || 0) : 0
     saveFirebaseConfig({
       lastChangeId: changeId,
       lastSyncedAt: nowIso(),
-      pendingPush: false
+      pendingPush: false,
+      pendingChangesCount: 0
     })
     markDataFromFirebase()
     setSyncStatus('live')
-    return true
+    syncTodayDayJsonToCloud().catch(() => {})
+    ensureDailyCloudBackup().catch(() => {})
+    return { ok: true, flushedCount }
   } catch (err) {
     saveFirebaseConfig({ pendingPush: true })
     setSyncStatus(navigator.onLine ? 'error' : 'offline', err?.message || '')
@@ -3222,16 +3959,21 @@ const startFirebaseLiveSync = async ({ mergeOnFirstLink = false } = {}) => {
     if (!check.ok) return check
 
     const remote = check.remote
-    if (!remote) {
-      await pushToFirebaseNow()
+    if (!remote || (!remote.payloadJson && !remote.data)) {
+      if (hasAnyWorkspaceItems()) await pushToFirebaseNow()
     } else if (mergeOnFirstLink && hasAnyWorkspaceItems()) {
       // First time linking a device that already has local tasks: merge both and push unified state!
       applyRemoteEnvelope(remote, { force: true, mode: 'merge' })
       await pushToFirebaseNow()
     } else if (activeConfig.pendingPush) {
-      // Device edited while offline: merge with remote then push
-      applyRemoteEnvelope(remote, { force: true, mode: 'merge' })
-      await pushToFirebaseNow()
+      // Device edited while offline: if no other device edited Firebase, push local directly to preserve deletes!
+      const pendingCount = Math.max(1, Number(activeConfig.pendingChangesCount) || 0)
+      const remoteChangedElsewhere = Boolean(remote.changeId && activeConfig.lastChangeId && remote.changeId !== activeConfig.lastChangeId)
+      if (remoteChangedElsewhere) {
+        applyRemoteEnvelope(remote, { force: true, mode: 'merge' })
+      }
+      const pushed = await pushToFirebaseNow()
+      if (pushed && offlineFlushedCallback) offlineFlushedCallback(pendingCount)
     } else {
       // Database is Source of Truth: pull remote state unconditionally!
       applyRemoteEnvelope(remote, { force: true, mode: 'replace' })
@@ -3239,6 +3981,7 @@ const startFirebaseLiveSync = async ({ mergeOnFirstLink = false } = {}) => {
 
     setSyncStatus('live')
     attachLiveListeners(loadFirebaseConfig())
+    ensureDailyCloudBackup().catch(() => {})
     return { ok: true }
   } catch (err) {
     setSyncStatus(navigator.onLine ? 'error' : 'offline', err?.message || '')
@@ -3275,6 +4018,113 @@ const forcePullFromFirebase = async () => {
   return { ok: true }
 }
 
+/* ---------- Per-Day Independent History JSON & 14-Day Cloud Backups ---------- */
+
+const MAX_CLOUD_BACKUP_DAYS = 14
+let cachedCloudBackups = []
+
+const getCachedCloudBackups = () => cachedCloudBackups
+
+const syncTodayDayJsonToCloud = async (dateKey = todayKey()) => {
+  const config = loadFirebaseConfig()
+  if (!config.roomId || !navigator.onLine) return false
+  const archive = getDayArchive(getCurrentUser().id, dateKey)
+  const dayPayload = {
+    dateKey,
+    updatedAt: nowIso(),
+    wakeLog: archive.wakeLog,
+    focusMinutes: archive.focusMinutes,
+    completedTasks: archive.completedTasks.map((tk) => ({ id: tk.id, title: tk.title, completedAt: tk.completedAt })),
+    completedHabits: archive.completedHabits.map((h) => ({ id: h.id, name: h.name, icon: h.icon })),
+    events: archive.events
+  }
+  const response = await fetch(getDayHistoryEndpoint(config, dateKey), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(dayPayload)
+  })
+  return response.ok
+}
+
+const saveDailyCloudBackup = async (force = false) => {
+  const config = loadFirebaseConfig()
+  if (!config.roomId || !navigator.onLine || !hasAnyWorkspaceItems()) return { ok: false }
+  const today = todayKey()
+  if (!force && config.lastDailyBackupDate === today) return { ok: true, skipped: true }
+
+  const backupEnvelope = {
+    dateKey: today,
+    savedAt: nowIso(),
+    tasksCount: getTasks(getCurrentUser().id).length,
+    habitsCount: getHabits(getCurrentUser().id).length,
+    subjectsCount: getSubjects(getCurrentUser().id).length,
+    payloadJson: JSON.stringify(exportBackupPayload())
+  }
+  const response = await fetch(getBackupsEndpoint(config, today), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(backupEnvelope)
+  })
+  if (!response.ok) return { ok: false }
+
+  saveFirebaseConfig({ lastDailyBackupDate: today })
+  // Prune cloud backups older than 14 days
+  try {
+    const listRes = await fetch(`${getBackupsEndpoint(config)}?shallow=true`, { cache: 'no-store' })
+    if (listRes.ok) {
+      const keysObj = await listRes.json()
+      const dates = Object.keys(keysObj || {}).filter(isValidDateKey).sort()
+      if (dates.length > MAX_CLOUD_BACKUP_DAYS) {
+        const toDelete = dates.slice(0, dates.length - MAX_CLOUD_BACKUP_DAYS)
+        await Promise.all(toDelete.map((oldDate) => fetch(getBackupsEndpoint(config, oldDate), { method: 'DELETE' })))
+      }
+    }
+  } catch (_) {}
+  return { ok: true, dateKey: today }
+}
+
+const ensureDailyCloudBackup = () => saveDailyCloudBackup(false)
+
+const fetchCloudBackupsList = async () => {
+  const config = loadFirebaseConfig()
+  if (!config.roomId || !navigator.onLine) return []
+  try {
+    const res = await fetch(`${getBackupsEndpoint(config)}?t=${Date.now()}`, { cache: 'no-store' })
+    if (!res.ok) return []
+    const obj = await res.json()
+    if (!obj || typeof obj !== 'object') {
+      cachedCloudBackups = []
+      return []
+    }
+    cachedCloudBackups = Object.entries(obj)
+      .filter(([dateKey, val]) => isValidDateKey(dateKey) && val && typeof val === 'object')
+      .map(([dateKey, val]) => ({
+        dateKey,
+        savedAt: val.savedAt || '',
+        tasksCount: Number(val.tasksCount) || 0,
+        habitsCount: Number(val.habitsCount) || 0,
+        subjectsCount: Number(val.subjectsCount) || 0
+      }))
+      .sort((a, b) => b.dateKey.localeCompare(a.dateKey))
+    return cachedCloudBackups
+  } catch (_) {
+    return []
+  }
+}
+
+const restoreCloudBackupByDate = async (dateKey) => {
+  const config = loadFirebaseConfig()
+  if (!config.roomId || !isValidDateKey(dateKey)) return { ok: false }
+  const res = await fetch(`${getBackupsEndpoint(config, dateKey)}?t=${Date.now()}`, { cache: 'no-store' })
+  if (!res.ok) return { ok: false }
+  const entry = await res.json()
+  if (!entry) return { ok: false }
+  const restored = importBackupPayload(entry, 'replace', { snapshotReason: 'before-cloud-restore' })
+  if (!restored.ok) return { ok: false }
+  await pushToFirebaseNow()
+  return restored
+}
+
 /* ---------- Instant Pairing Link Helper ---------- */
 
 const createPairingLink = () => {
@@ -3306,6 +4156,16 @@ const scheduleRealtimePush = () => {
   if (isApplyingRemote) return
   const config = loadFirebaseConfig()
   if (!config.roomId || !config.syncCode) return
+
+  // Mark pending immediately BEFORE debounce so closing the tab right away never loses an offline edit
+  const nextCount = (Number(config.pendingChangesCount) || 0) + 1
+  saveFirebaseConfig({ pendingPush: true, pendingChangesCount: nextCount })
+
+  if (!navigator.onLine) {
+    setSyncStatus('offline')
+    return
+  }
+
   if (pushDebounceTimer) clearTimeout(pushDebounceTimer)
   pushDebounceTimer = setTimeout(() => {
     pushToFirebaseNow()
@@ -3313,6 +4173,14 @@ const scheduleRealtimePush = () => {
 }
 
 onDbSaved(scheduleRealtimePush)
+
+const retryPendingOfflineSync = () => {
+  const cfg = loadFirebaseConfig()
+  if (!cfg.syncCode || !cfg.pendingPush || !navigator.onLine || isPushingNow) return
+  startFirebaseLiveSync()
+}
+
+offlineRetryTimer = setInterval(retryPendingOfflineSync, 6000)
 
 window.addEventListener('online', () => {
   if (loadFirebaseConfig().syncCode) startFirebaseLiveSync()
@@ -3323,14 +4191,222 @@ window.addEventListener('offline', () => {
 })
 
 window.addEventListener('focus', () => {
-  if (loadFirebaseConfig().roomId) checkRemoteChangeHeartbeat()
+  const cfg = loadFirebaseConfig()
+  if (!cfg.roomId) return
+  if (cfg.pendingPush && navigator.onLine) startFirebaseLiveSync()
+  else checkRemoteChangeHeartbeat()
 })
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && loadFirebaseConfig().roomId) {
-    checkRemoteChangeHeartbeat()
-  }
+  if (document.visibilityState !== 'visible') return
+  const cfg = loadFirebaseConfig()
+  if (!cfg.roomId) return
+  if (cfg.pendingPush && navigator.onLine) startFirebaseLiveSync()
+  else checkRemoteChangeHeartbeat()
 })
+
+
+// Google Calendar direct links & RFC-5545 .ics file exporter with VALARM alerts
+
+const ICS_WEEKDAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']
+
+const escapeIcsText = (value) => String(value ?? '')
+  .replace(/\\/g, '\\\\')
+  .replace(/\r?\n/g, '\\n')
+  .replace(/;/g, '\\;')
+  .replace(/,/g, '\\,')
+
+const compactDate = (dateKey) => String(dateKey || todayKey()).replaceAll('-', '')
+
+const buildLocalDateTimeParts = (dateKey, timeHHMM, addMinutes = 0) => {
+  const [year, month, day] = dateKey.split('-').map(Number)
+  const [hour, minute] = timeHHMM.split(':').map(Number)
+  const date = new Date(year, month - 1, day, hour, minute + addMinutes, 0)
+  return `${date.getFullYear()}${padNumber(date.getMonth() + 1)}${padNumber(date.getDate())}T${padNumber(date.getHours())}${padNumber(date.getMinutes())}00`
+}
+
+const buildHabitRRule = (habit) => {
+  const clean = ensureHabitDefaults(habit)
+  const parts = []
+
+  if (clean.frequencyType === 'daily') {
+    const byDays = clean.daysOfWeek.map((idx) => ICS_WEEKDAYS[idx]).filter(Boolean)
+    parts.push(byDays.length === 7 ? 'FREQ=DAILY' : `FREQ=WEEKLY;BYDAY=${byDays.join(',')}`)
+  } else if (clean.frequencyType === 'interval') {
+    parts.push(`FREQ=DAILY;INTERVAL=${clean.intervalDays}`)
+  } else {
+    parts.push('FREQ=WEEKLY')
+  }
+
+  if (clean.goalDays !== 'forever' && Number(clean.goalDays) > 0) {
+    const untilKey = addDaysToKey(clean.startDate, Number(clean.goalDays) - 1)
+    parts.push(`UNTIL=${compactDate(untilKey)}T235959`)
+  }
+
+  return parts.join(';')
+}
+
+const buildTaskRRule = (task) => {
+  if (task.repeat === 'daily') return 'FREQ=DAILY'
+  if (task.repeat === 'weekly') return 'FREQ=WEEKLY'
+  if (task.repeat === 'monthly') return 'FREQ=MONTHLY'
+  return ''
+}
+
+/* ---------- Direct Google Calendar URLs ---------- */
+
+const buildGoogleCalendarHabitUrl = (habit) => {
+  const clean = ensureHabitDefaults(habit)
+  const startKey = clean.startDate || todayKey()
+  const firstTime = clean.reminders[0] || ''
+  const dates = firstTime
+    ? `${buildLocalDateTimeParts(startKey, firstTime, 0)}/${buildLocalDateTimeParts(startKey, firstTime, 30)}`
+    : `${compactDate(startKey)}/${compactDate(addDaysToKey(startKey, 1))}`
+
+  const rrule = buildHabitRRule(clean)
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: `${clean.icon} ${clean.name}`,
+    dates,
+    details: `${getHabitSectionLabel(clean.section)} · StudyFlow`,
+    recur: `RRULE:${rrule}`
+  })
+  return `https://calendar.google.com/calendar/render?${params.toString()}`
+}
+
+const buildGoogleCalendarTaskUrl = (task) => {
+  const startKey = task.dueDate || todayKey()
+  const dates = task.dueTime
+    ? `${buildLocalDateTimeParts(startKey, task.dueTime, 0)}/${buildLocalDateTimeParts(startKey, task.dueTime, 30)}`
+    : `${compactDate(startKey)}/${compactDate(addDaysToKey(startKey, 1))}`
+
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: task.title,
+    dates,
+    details: task.description ? `${task.description}\n\nStudyFlow` : 'StudyFlow'
+  })
+  const rrule = buildTaskRRule(task)
+  if (rrule) params.set('recur', `RRULE:${rrule}`)
+  return `https://calendar.google.com/calendar/render?${params.toString()}`
+}
+
+/* ---------- RFC-5545 .ics Builder with Native Phone Alarms ---------- */
+
+const buildVEvent = ({ uid, summary, description, dateKey, timeHHMM, rrule, withAlarm }) => {
+  const stamp = nowIso().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')
+  const lines = [
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${stamp}`,
+    `SUMMARY:${escapeIcsText(summary)}`,
+    `DESCRIPTION:${escapeIcsText(description)}`
+  ]
+
+  if (timeHHMM && isValidTimeKey(timeHHMM)) {
+    lines.push(`DTSTART:${buildLocalDateTimeParts(dateKey, timeHHMM, 0)}`)
+    lines.push(`DTEND:${buildLocalDateTimeParts(dateKey, timeHHMM, 30)}`)
+  } else {
+    lines.push(`DTSTART;VALUE=DATE:${compactDate(dateKey)}`)
+    lines.push(`DTEND;VALUE=DATE:${compactDate(addDaysToKey(dateKey, 1))}`)
+  }
+
+  if (rrule) lines.push(`RRULE:${rrule}`)
+
+  if (withAlarm) {
+    lines.push(
+      'BEGIN:VALARM',
+      'TRIGGER:PT0M',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${escapeIcsText(summary)}`,
+      'END:VALARM'
+    )
+  }
+
+  lines.push('END:VEVENT')
+  return lines.join('\r\n')
+}
+
+const buildIcsCalendarText = (user, { includeHabits = true, includeTasks = true, singleHabitId = 0 } = {}) => {
+  const events = []
+
+  if (includeHabits) {
+    const habits = singleHabitId
+      ? [getHabit(user.id, singleHabitId)].filter(Boolean)
+      : getHabits(user.id)
+
+    habits.forEach((rawHabit) => {
+      const habit = ensureHabitDefaults(rawHabit)
+      const rrule = buildHabitRRule(habit)
+      const times = habit.reminders.length > 0 ? habit.reminders : ['']
+      const desc = `${getHabitSectionLabel(habit.section)}${habit.goalType === 'amount' ? ` · ${habit.goalAmount} ${habit.goalUnit}` : ''} · StudyFlow`
+
+      times.forEach((time, idx) => {
+        events.push(buildVEvent({
+          uid: `studyflow-habit-${habit.id}-${idx}@studyflow.local`,
+          summary: `${habit.icon} ${habit.name}`,
+          description: desc,
+          dateKey: habit.startDate || todayKey(),
+          timeHHMM: time,
+          rrule,
+          withAlarm: Boolean(time)
+        }))
+      })
+    })
+  }
+
+  if (includeTasks) {
+    getTasks(user.id)
+      .filter((task) => task.status !== 'completed' && task.dueDate)
+      .forEach((task) => {
+        const subjectName = getSubjectName(user.id, task.subjectId)
+        const desc = [subjectName, task.description, 'StudyFlow'].filter(Boolean).join(' — ')
+        events.push(buildVEvent({
+          uid: `studyflow-task-${task.id}@studyflow.local`,
+          summary: task.title,
+          description: desc,
+          dateKey: task.dueDate,
+          timeHHMM: task.dueTime || '',
+          rrule: buildTaskRRule(task),
+          withAlarm: Boolean(task.dueTime)
+        }))
+      })
+  }
+
+  if (events.length === 0) return { ok: false, count: 0, text: '' }
+
+  const header = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//StudyFlow//Study Planner//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'X-WR-CALNAME:StudyFlow'
+  ].join('\r\n')
+
+  return {
+    ok: true,
+    count: events.length,
+    text: `${header}\r\n${events.join('\r\n')}\r\nEND:VCALENDAR\r\n`
+  }
+}
+
+const downloadIcsFile = (user, options = {}) => {
+  const result = buildIcsCalendarText(user, options)
+  if (!result.ok) return result
+  const blob = new Blob([result.text], { type: 'text/calendar;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  const suffix = options.singleHabitId ? `habit-${options.singleHabitId}` : (options.includeTasks ? 'all' : 'habits')
+  link.href = url
+  link.download = `studyflow-${suffix}-${todayKey()}.ics`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return result
+}
+
 
 // Bilingual HTML templates (English & Arabic RTL) with all TickTick features
 
@@ -3338,6 +4414,8 @@ const SUBJECT_DEFAULT_COLOR = '#6259d9'
 
 const getNavItems = () => [
   { page: 'dashboard', href: '#/dashboard', icon: '⌂', label: t('navDashboard') },
+  { page: 'summary', href: '#/summary', icon: '☀', label: t('navSummary') },
+  { page: 'history', href: '#/history', icon: '⏱', label: t('navHistory') },
   { page: 'tasks', href: '#/tasks', icon: '☷', label: t('navTasks') },
   { page: 'matrix', href: '#/matrix', icon: '⊞', label: t('navMatrix') },
   { page: 'pomodoro', href: '#/pomodoro', icon: '◷', label: t('navPomodoro'), hasPomoBadge: true },
@@ -3399,6 +4477,19 @@ const renderPanelHeader = ({ title, subtitle, side = '' }) => `<div class="panel
 
 const renderAddTaskButton = () => `<a class="btn btn-primary" href="#/tasks/new">＋ ${escapeHtml(t('addTaskBtn'))}</a>`
 
+const formatAwakeBadgeText = (wakeTime) => {
+  const parts = getAwakeDurationParts(wakeTime)
+  if (!parts) return ''
+  if (parts.hours > 0) return t('awakeSinceShort', { time: wakeTime, hours: parts.hours, minutes: parts.minutes })
+  return t('awakeSinceMinsOnly', { time: wakeTime, minutes: parts.minutes })
+}
+
+const renderAwakeBadge = (wakeTime) => {
+  const text = formatAwakeBadgeText(wakeTime)
+  if (!text) return ''
+  return `<a class="pill pill-progress" href="#/summary" data-awake-badge>${escapeHtml(text)}</a>`
+}
+
 const renderTagChips = (tags) => {
   if (!tags || tags.length === 0) return ''
   return `<div class="tag-list">${tags.map((tag) => `<button type="button" class="tag-chip" data-action="select-tag" data-tag="${escapeHtml(tag)}">#${escapeHtml(tag)}</button>`).join('')}</div>`
@@ -3416,7 +4507,11 @@ const getSyncBadgeMeta = () => {
   const suffix = tag ? ` · ${tag}` : ''
   if (status === 'live') return { label: `${t('syncBadgeLive')}${suffix}`, css: 'is-live' }
   if (status === 'syncing' || status === 'connecting') return { label: `${t('syncBadgeSyncing')}${suffix}`, css: '' }
-  if (status === 'offline') return { label: `${t('syncBadgeOffline')}${suffix}`, css: '' }
+  if (status === 'offline') {
+    const pendingCount = getPendingOfflineCount()
+    const offlineText = pendingCount > 0 ? t('syncBadgeOfflinePending', { count: pendingCount }) : t('syncBadgeOffline')
+    return { label: `${offlineText}${suffix}`, css: pendingCount > 0 ? 'is-warn' : '' }
+  }
   if (status === 'rules_blocked') return { label: t('syncBadgeRules'), css: 'is-warn' }
   if (status === 'error') return { label: t('syncBadgeError'), css: 'is-warn' }
   return { label: t('syncBadgeOff'), css: '' }
@@ -3549,9 +4644,11 @@ const renderDashboard = (user) => {
     }).join('')
 
   const shownFirstName = firstName(displayUserName(user))
+  const todayWake = getWakeLog(today)
+  const awakeBadgeHtml = renderAwakeBadge(todayWake.wakeTime)
 
   return `
-${renderPageHeading({ eyebrow: `${escapeHtml(t('dashEyebrow'))} <span>✦</span>`, title: escapeHtml(t('dashGreeting', { name: shownFirstName })), text: escapeHtml(t('dashSubtitle')), action: `<a class="btn btn-primary" href="#/tasks/new"><span>＋</span> ${escapeHtml(t('addStudyTask'))}</a>` })}
+${renderPageHeading({ eyebrow: `${escapeHtml(t('dashEyebrow'))} <span>✦</span>`, title: escapeHtml(t('dashGreeting', { name: shownFirstName })), text: escapeHtml(t('dashSubtitle')), action: `<div class="table-actions">${awakeBadgeHtml}<a class="btn btn-primary" href="#/tasks/new"><span>＋</span> ${escapeHtml(t('addStudyTask'))}</a></div>` })}
 <section class="stats-grid">${statCards}</section>
 <div class="dashboard-grid">
   <div>
@@ -3580,7 +4677,8 @@ ${renderPageHeading({ eyebrow: `${escapeHtml(t('dashEyebrow'))} <span>✦</span>
     <section class="panel reveal">
       ${renderPanelHeader({ title: escapeHtml(t('reminderTitle')), subtitle: escapeHtml(t('reminderSub')), side: '<span class="stat-icon">🍅</span>' })}
       <div class="btn-wrap" style="margin-top:4px">
-        <a class="btn btn-primary btn-small" href="#/pomodoro">🍅 ${escapeHtml(t('startPomodoroBtn'))}</a>
+        <button class="btn btn-primary btn-small" type="button" data-action="wake-up-now">${escapeHtml(t('dashWakeShortcut'))}</button>
+        <a class="btn btn-secondary btn-small" href="#/pomodoro">🍅 ${escapeHtml(t('startPomodoroBtn'))}</a>
         <a class="btn btn-secondary btn-small" href="#/matrix">⊞ ${escapeHtml(t('openMatrixBtn'))}</a>
         <a class="btn btn-secondary btn-small" href="#/habits">🔥 ${escapeHtml(t('openHabitsBtn'))}</a>
       </div>
@@ -3630,6 +4728,7 @@ const renderTaskRow = (user, task) => {
     <td><div class="table-actions">
       <button class="icon-action${task.pinned ? ' pinned' : ''}" type="button" data-action="pin-task" data-id="${task.id}" title="${escapeHtml(pinLabel)}" aria-label="${escapeHtml(pinLabel)}">📌</button>
       <button class="icon-action" type="button" data-action="focus-task" data-id="${task.id}" title="${escapeHtml(t('startFocusOnTask'))}" aria-label="${escapeHtml(t('startFocusOnTask'))}">🍅</button>
+      ${task.dueDate ? `<a class="icon-action" href="${escapeHtml(buildGoogleCalendarTaskUrl(task))}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('addToGoogleCal'))}" aria-label="${escapeHtml(t('addToGoogleCal'))}">📅</a>` : ''}
       <button class="icon-action" type="button" data-action="toggle-task" data-id="${task.id}" title="${escapeHtml(toggleLabel)}" aria-label="${escapeHtml(toggleLabel)}">${completed ? '↶' : '✓'}</button>
       <a class="icon-action" href="#/tasks/${task.id}/edit" title="${escapeHtml(t('editTask'))}" aria-label="${escapeHtml(t('editTask'))}">✎</a>
       <button class="icon-action delete" type="button" data-action="delete-task" data-id="${task.id}" title="${escapeHtml(t('deleteTask'))}" aria-label="${escapeHtml(t('deleteTask'))}" data-confirm="${escapeHtml(t('confirmDeleteTask'))}">×</button>
@@ -3935,7 +5034,10 @@ const renderPomodoroPage = (user) => {
 
   const historyHtml = todaySessions.length === 0
     ? `<p style="color:var(--muted);font-size:11px;margin:12px 0 0">${escapeHtml(t('pomoHistoryEmpty'))}</p>`
-    : `<div class="pomo-log-list">${todaySessions.slice(0, 8).map((item) => `<div class="pomo-log-row"><div><strong>${escapeHtml(item.taskTitle || t('pomoGeneralFocus'))}</strong><span class="table-sub">${escapeHtml(item.mode === 'stopwatch' ? t('pomoStopwatchBadge') : t('pomoTimerBadge'))}</span></div><span class="pill pill-completed">🍅 ${escapeHtml(t('pomoSessionItem', { minutes: item.durationMinutes }))}</span></div>`).join('')}</div>`
+    : `<div class="pomo-log-list">${todaySessions.slice(0, 8).map((item) => {
+      const modeLabel = item.mode === 'stopwatch' ? t('pomoStopwatchBadge') : (item.mode === 'habit' ? t('pomoHabitBadge') : t('pomoTimerBadge'))
+      return `<div class="pomo-log-row"><div><strong>${escapeHtml(item.taskTitle || t('pomoGeneralFocus'))}</strong><span class="table-sub">${escapeHtml(modeLabel)}</span></div><span class="pill pill-completed">🍅 ${escapeHtml(t('pomoSessionItem', { minutes: item.durationMinutes }))}</span></div>`
+    }).join('')}</div>`
 
   return `
 ${renderPageHeading({ eyebrow: escapeHtml(t('pomoEyebrow')), title: escapeHtml(t('pomoTitle')), text: escapeHtml(t('pomoSubtitle')) })}
@@ -3997,37 +5099,71 @@ const dictModeLabel = (mode) => {
   return t('pomoModeFocus')
 }
 
-/* ---------- Habit Tracker (#/habits) ---------- */
+/* ---------- Habit Tracker (#/habits) & TickTick-Style Habit Editor ---------- */
+
+const getHabitSectionLabel = (section) => {
+  if (section === 'morning') return t('habitSectionMorning')
+  if (section === 'afternoon') return t('habitSectionAfternoon')
+  if (section === 'night') return t('habitSectionNight')
+  if (section === 'others' || !section) return t('habitSectionOthers')
+  return section
+}
+
+const getHabitDayLetters = () => t('habitDayLetters').split(',')
+
+const renderHabitReminderRow = (timeValue = '09:00', idx = 0) => `<div class="reminder-time-row" data-habit-reminder-row>
+  <input type="time" name="habit_reminder_${idx}" data-habit-reminder-time value="${escapeHtml(timeValue)}" aria-label="${escapeHtml(t('habitReminderTitle'))}">
+  <button class="icon-action delete" type="button" data-action="remove-habit-reminder" aria-label="${escapeHtml(t('removeSubtaskAria'))}">×</button>
+</div>`
 
 const renderHabitCard = (habit) => {
-  const stats = computeHabitStats(habit)
+  const clean = ensureHabitDefaults(habit)
+  const stats = computeHabitStats(clean)
   const last7 = getLastNDaysKeys(7)
-  const checkinSet = new Set(habit.checkins || [])
-  const color = escapeHtml(habit.color)
+  const checkinSet = new Set(clean.checkins || [])
+  const color = escapeHtml(clean.color)
+  const today = todayKey()
+  const scheduledToday = isHabitScheduledOnDate(clean, today)
+  const todayLog = clean.logs?.[today] || ''
 
   const dayButtons = last7.map((dateKey) => {
     const checked = checkinSet.has(dateKey)
+    const scheduled = isHabitScheduledOnDate(clean, dateKey)
     const dayShort = formatDate(dateKey, { weekday: 'short' })
     const dayNum = parseDateKey(dateKey).getDate()
-    return `<button type="button" class="habit-day-btn${checked ? ' checked' : ''}" style="--habit-color:${color}" data-action="toggle-habit-day" data-id="${habit.id}" data-date="${dateKey}" aria-label="${escapeHtml(t('toggleHabitDayAria', { name: habit.name, date: dateKey }))}" aria-pressed="${checked}">
+    return `<button type="button" class="habit-day-btn${checked ? ' checked' : ''}" style="--habit-color:${color}${!scheduled && !checked ? ';opacity:.45' : ''}" data-action="toggle-habit-day" data-id="${clean.id}" data-date="${dateKey}" aria-label="${escapeHtml(t('toggleHabitDayAria', { name: clean.name, date: dateKey }))}" aria-pressed="${checked}">
       <span>${escapeHtml(dayShort)}</span>
       <strong>${checked ? '✓' : dayNum}</strong>
     </button>`
   }).join('')
 
+  const sectionPill = `<span class="pill pill-progress">${escapeHtml(getHabitSectionLabel(clean.section))}</span>`
+  const reminderPills = clean.reminders.map((time) => `<span class="pill">⏰ ${escapeHtml(time)}</span>`).join('')
+  const goalPill = clean.goalType === 'amount'
+    ? `<span class="pill">🎯 ${escapeHtml(String(clean.goalAmount))} ${escapeHtml(clean.goalUnit)}</span>`
+    : ''
+  const durationPill = clean.durationMinutes > 0
+    ? `<span class="pill pill-completed">${escapeHtml(t('habitDurationBadge', { minutes: clean.durationMinutes }))}</span>`
+    : ''
+  const restPill = !scheduledToday ? `<span class="pill">${escapeHtml(t('habitNotScheduledToday'))}</span>` : ''
+
   return `<article class="habit-card reveal">
     <div class="habit-top">
-      <div class="habit-icon" style="background:color-mix(in srgb, ${color} 15%, var(--surface));color:${color}">${escapeHtml(habit.icon)}</div>
+      <div class="habit-icon" style="background:color-mix(in srgb, ${color} 15%, var(--surface));color:${color}">${escapeHtml(clean.icon)}</div>
       <div class="habit-info">
-        <h3>${escapeHtml(habit.name)}</h3>
-        <small>${escapeHtml(t('habitBestStreak', { count: stats.bestStreak, week: stats.doneLast7, target: habit.targetPerWeek }))}</small>
+        <h3>${escapeHtml(clean.name)}</h3>
+        <small>${escapeHtml(t('habitBestStreak', { count: stats.bestStreak, week: stats.doneLast7, target: clean.targetPerWeek }))}</small>
       </div>
       <span class="pill pill-medium">${escapeHtml(t('habitStreakBadge', { count: stats.currentStreak }))}</span>
     </div>
+    <div class="habit-meta-pills">${sectionPill}${durationPill}${reminderPills}${goalPill}${restPill}</div>
+    ${todayLog ? `<p style="margin:8px 0 0;font-size:11px;color:var(--muted)">📝 ${escapeHtml(todayLog)}</p>` : ''}
     <div class="habit-week">${dayButtons}</div>
     <div class="subject-actions">
-      <a class="btn btn-secondary btn-small" href="#/habits/${habit.id}/edit">${escapeHtml(t('editBtn'))}</a>
-      <button class="icon-action delete" type="button" data-action="delete-habit" data-id="${habit.id}" style="margin-inline-start:auto" title="${escapeHtml(t('deleteTask'))}" aria-label="${escapeHtml(t('deleteSubjectAria', { name: habit.name }))}" data-confirm="${escapeHtml(t('confirmDeleteHabit'))}">×</button>
+      <a class="btn btn-secondary btn-small" href="#/habits/${clean.id}/edit">${escapeHtml(t('editBtn'))}</a>
+      <a class="btn btn-secondary btn-small" href="${escapeHtml(buildGoogleCalendarHabitUrl(clean))}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('addToGoogleCal'))}">📅 ${escapeHtml(t('addToGoogleCal'))}</a>
+      <button class="icon-action" type="button" data-action="export-habit-ics" data-id="${clean.id}" title="${escapeHtml(t('exportSingleHabitIcs'))}" aria-label="${escapeHtml(t('exportSingleHabitIcs'))}">⬇</button>
+      <button class="icon-action delete" type="button" data-action="delete-habit" data-id="${clean.id}" style="margin-inline-start:auto" title="${escapeHtml(t('deleteTask'))}" aria-label="${escapeHtml(t('deleteSubjectAria', { name: clean.name }))}" data-confirm="${escapeHtml(t('confirmDeleteHabit'))}">×</button>
     </div>
   </article>`
 }
@@ -4049,30 +5185,423 @@ const renderHabitsPage = (user) => {
     : `<section class="habit-grid">${habits.map(renderHabitCard).join('')}</section>`
 
   return `
-${renderPageHeading({ eyebrow: escapeHtml(t('habitsEyebrow')), title: escapeHtml(t('habitsTitle')), text: escapeHtml(t('habitsSubtitle')), action: `<a class="btn btn-primary" href="#/habits/new">＋ ${escapeHtml(t('addHabitBtn'))}</a>` })}
+${renderPageHeading({ eyebrow: escapeHtml(t('habitsEyebrow')), title: escapeHtml(t('habitsTitle')), text: escapeHtml(t('habitsSubtitle')), action: `<div class="table-actions"><button class="btn btn-secondary" type="button" data-action="export-habits-ics">${escapeHtml(t('exportIcsHabitsBtn'))}</button><a class="btn btn-secondary" href="#/summary">☀ ${escapeHtml(t('navSummary'))}</a><a class="btn btn-primary" href="#/habits/new">＋ ${escapeHtml(t('addHabitBtn'))}</a></div>` })}
 ${summaryHtml}
 ${body}`
 }
 
 const renderHabitForm = (habit) => {
-  const values = habit || { name: '', icon: '📚', color: SUBJECT_DEFAULT_COLOR, targetPerWeek: 7 }
-  const targetOptions = [1, 2, 3, 4, 5, 6, 7]
+  const values = ensureHabitDefaults(habit || {
+    name: '',
+    icon: '📚',
+    color: SUBJECT_DEFAULT_COLOR,
+    frequencyType: 'daily',
+    daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+    targetPerWeek: 7,
+    intervalDays: 2,
+    goalType: 'all',
+    goalAmount: 20,
+    goalUnit: '',
+    startDate: todayKey(),
+    goalDays: 'forever',
+    section: 'morning',
+    reminders: [],
+    autoLogPopup: false
+  })
+
+  const dayLetters = getHabitDayLetters()
+  const dayCircles = [0, 1, 2, 3, 4, 5, 6].map((dayIdx) => {
+    const selected = values.daysOfWeek.includes(dayIdx)
+    return `<button type="button" class="day-circle-btn${selected ? ' selected' : ''}" data-action="toggle-habit-form-day" data-day-idx="${dayIdx}" aria-pressed="${selected}">${escapeHtml(dayLetters[dayIdx] || '')}</button>`
+  }).join('')
+
+  const weeklyOptions = [1, 2, 3, 4, 5, 6, 7]
     .map((num) => `<option value="${num}"${Number(values.targetPerWeek) === num ? ' selected' : ''}>${escapeHtml(t('targetDaysUnit', { days: num }))}</option>`).join('')
+
+  const goalDaysPresets = [
+    ['forever', t('habitGoalDaysForever')],
+    ['7', t('habitGoalDaysN', { days: 7 })],
+    ['21', t('habitGoalDaysN', { days: 21 })],
+    ['30', t('habitGoalDaysN', { days: 30 })],
+    ['66', t('habitGoalDaysN', { days: 66 })],
+    ['100', t('habitGoalDaysN', { days: 100 })]
+  ].map(([val, label]) => `<option value="${val}"${String(values.goalDays) === val ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')
+
+  const allSections = ['morning', 'afternoon', 'night', 'others', ...getCustomHabitSections()]
+  if (!allSections.includes(values.section)) allSections.push(values.section)
+  const sectionPills = allSections.map((sec) => `<button type="button" class="section-pill-btn${values.section === sec ? ' active' : ''}" data-action="select-habit-section" data-section="${escapeHtml(sec)}">${escapeHtml(getHabitSectionLabel(sec))}</button>`).join('')
+
+  const reminderRows = values.reminders.map((time, idx) => renderHabitReminderRow(time, idx)).join('')
 
   return `
 ${renderPageHeading({ eyebrow: escapeHtml(t('habitsEyebrow')), title: escapeHtml(habit ? t('editHabitHeading') : t('createHabitHeading')), text: escapeHtml(t('habitFormSubtitle')), action: `<a class="btn btn-secondary" href="#/habits">${backArrow()} ${escapeHtml(t('backToHabits'))}</a>`, reveal: false })}
-<section class="panel form-panel">
-  <div data-form-errors></div>
-  <form data-form="habit" data-id="${habit ? habit.id : ''}" novalidate>
+<div data-form-errors></div>
+<form class="habit-editor-stack" data-form="habit" data-id="${habit ? habit.id : ''}" novalidate>
+  <input type="hidden" name="habit_freq_type" id="habit_freq_type" value="${escapeHtml(values.frequencyType)}">
+  <input type="hidden" name="habit_days" id="habit_days" value="${escapeHtml(values.daysOfWeek.join(','))}">
+  <input type="hidden" name="habit_section" id="habit_section" value="${escapeHtml(values.section)}">
+
+  <section class="habit-card-block">
     <div class="form-grid">
       <div class="form-field full"><label for="habit_name">${escapeHtml(t('labelHabitName'))}</label><input id="habit_name" name="habit_name" maxlength="80" placeholder="${escapeHtml(t('placeholderHabitName'))}" value="${escapeHtml(values.name)}" required></div>
       <div class="form-field"><label for="habit_icon">${escapeHtml(t('labelHabitIcon'))}</label><input id="habit_icon" name="habit_icon" maxlength="4" value="${escapeHtml(values.icon)}"></div>
-      <div class="form-field"><label for="habit_target">${escapeHtml(t('labelHabitTarget'))}</label><select id="habit_target" name="habit_target">${targetOptions}</select></div>
       <div class="form-field"><label for="habit_color">${escapeHtml(t('labelSubjectColor'))}</label><input id="habit_color" name="habit_color" type="color" value="${escapeHtml(values.color)}" style="padding:5px;max-width:100px"></div>
     </div>
-    <div class="form-actions"><button class="btn btn-primary" type="submit">${escapeHtml(habit ? t('saveChanges') : t('addHabitBtn'))}</button><a class="btn btn-secondary" href="#/habits">${escapeHtml(t('cancel'))}</a></div>
+  </section>
+
+  <section class="habit-card-block">
+    <div class="habit-block-head"><h3>${escapeHtml(t('habitFreqTitle'))}</h3></div>
+    <div class="freq-tabs" role="tablist">
+      <button type="button" class="freq-tab${values.frequencyType === 'daily' ? ' active' : ''}" data-action="select-habit-freq" data-freq="daily" role="tab">${escapeHtml(t('habitFreqDaily'))}</button>
+      <button type="button" class="freq-tab${values.frequencyType === 'weekly' ? ' active' : ''}" data-action="select-habit-freq" data-freq="weekly" role="tab">${escapeHtml(t('habitFreqWeekly'))}</button>
+      <button type="button" class="freq-tab${values.frequencyType === 'interval' ? ' active' : ''}" data-action="select-habit-freq" data-freq="interval" role="tab">${escapeHtml(t('habitFreqInterval'))}</button>
+    </div>
+    <div data-freq-pane="daily"${values.frequencyType === 'daily' ? '' : ' hidden'}>
+      <div class="day-circle-row">${dayCircles}</div>
+    </div>
+    <div data-freq-pane="weekly"${values.frequencyType === 'weekly' ? '' : ' hidden'}>
+      <div class="form-field"><label for="habit_target">${escapeHtml(t('labelHabitTarget'))}</label><select id="habit_target" name="habit_target">${weeklyOptions}</select></div>
+    </div>
+    <div data-freq-pane="interval"${values.frequencyType === 'interval' ? '' : ' hidden'}>
+      <div class="form-field"><label for="habit_interval">${escapeHtml(t('habitIntervalLabel'))}</label><input id="habit_interval" name="habit_interval" type="number" min="2" max="30" value="${values.intervalDays}"></div>
+    </div>
+  </section>
+
+  <section class="habit-card-block">
+    <div class="setting-list-row">
+      <label for="habit_goal_type">${escapeHtml(t('habitGoalLabel'))}</label>
+      <div class="setting-list-control">
+        <select id="habit_goal_type" name="habit_goal_type" data-habit-goal-type>
+          <option value="all"${values.goalType === 'all' ? ' selected' : ''}>${escapeHtml(t('habitGoalAll'))}</option>
+          <option value="amount"${values.goalType === 'amount' ? ' selected' : ''}>${escapeHtml(t('habitGoalAmount'))}</option>
+        </select>
+      </div>
+    </div>
+    <div class="setting-list-row" data-habit-goal-amount-row${values.goalType === 'amount' ? '' : ' hidden'}>
+      <label for="habit_goal_amount">${escapeHtml(t('habitGoalAmount'))}</label>
+      <div class="setting-list-control">
+        <input id="habit_goal_amount" name="habit_goal_amount" type="number" min="1" max="9999" style="width:90px" placeholder="${escapeHtml(t('habitGoalAmountPlaceholder'))}" value="${values.goalAmount}">
+        <input id="habit_goal_unit" name="habit_goal_unit" maxlength="24" style="width:130px" placeholder="${escapeHtml(t('habitGoalUnitPlaceholder'))}" value="${escapeHtml(values.goalUnit)}">
+      </div>
+    </div>
+    <div class="setting-list-row">
+      <label for="habit_duration_min">${escapeHtml(t('habitDurationLabel'))}</label>
+      <div class="setting-list-control">
+        <input id="habit_duration_min" name="habit_duration_min" type="number" min="0" max="480" style="width:110px" placeholder="${escapeHtml(t('habitDurationPlaceholder'))}" value="${values.durationMinutes || 0}">
+      </div>
+    </div>
+    <div class="setting-list-row">
+      <label for="habit_start_date">${escapeHtml(t('habitStartDateLabel'))}</label>
+      <div class="setting-list-control">
+        <input id="habit_start_date" name="habit_start_date" type="date" value="${escapeHtml(values.startDate)}">
+      </div>
+    </div>
+    <div class="setting-list-row">
+      <label for="habit_goal_days">${escapeHtml(t('habitGoalDaysLabel'))}</label>
+      <div class="setting-list-control">
+        <select id="habit_goal_days" name="habit_goal_days">${goalDaysPresets}</select>
+      </div>
+    </div>
+  </section>
+
+  <section class="habit-card-block">
+    <div class="habit-block-head">
+      <h3>${escapeHtml(t('habitSectionTitle'))}</h3>
+      <button class="icon-action" type="button" data-action="add-habit-section" title="+" aria-label="${escapeHtml(t('habitAddSectionPrompt'))}">＋</button>
+    </div>
+    <div class="section-pills-row" id="habitSectionPills">${sectionPills}</div>
+  </section>
+
+  <section class="habit-card-block">
+    <div class="habit-block-head"><h3>${escapeHtml(t('habitReminderTitle'))}</h3></div>
+    <div class="reminder-chip-list" id="habitReminderList">${reminderRows}</div>
+    <p id="habitReminderEmptyHint" style="margin:0 0 8px;font-size:11px;color:var(--muted)"${values.reminders.length === 0 ? '' : ' hidden'}>${escapeHtml(t('habitReminderEmpty'))}</p>
+    <button class="text-link" type="button" style="border:0;background:transparent;padding:4px 0;font-size:13px" data-action="add-habit-reminder">${escapeHtml(t('habitReminderAdd'))}</button>
+  </section>
+
+  <section class="habit-card-block">
+    <label class="toggle-switch-row" for="habit_auto_log">
+      <span style="font-size:13px;font-weight:700">${escapeHtml(t('habitAutoLogLabel'))}</span>
+      <span class="toggle-switch">
+        <input id="habit_auto_log" name="habit_auto_log" type="checkbox"${values.autoLogPopup ? ' checked' : ''}>
+        <span class="toggle-slider"></span>
+      </span>
+    </label>
+  </section>
+
+  <button class="btn btn-primary habit-save-full" type="submit">${escapeHtml(t('habitSaveBtn'))}</button>
+</form>`
+}
+
+/* ---------- Daily Summary & Wake-Up Routine (#/summary) ---------- */
+
+const renderSummaryHabitRow = (habit, today, prefix = 'sum') => {
+  const clean = ensureHabitDefaults(habit)
+  const done = (clean.checkins || []).includes(today)
+  const logNote = clean.logs?.[today] || ''
+  return `<div class="summary-check-item${done ? ' is-done' : ''}">
+    <input class="task-check" id="${prefix}-hab-${clean.id}" name="${prefix}-hab-${clean.id}" type="checkbox" data-action="toggle-habit-day" data-id="${clean.id}" data-date="${today}"${done ? ' checked' : ''} aria-label="${escapeHtml(clean.name)}">
+    <span style="font-size:18px">${escapeHtml(clean.icon)}</span>
+    <div class="task-main">
+      <strong>${escapeHtml(clean.name)}</strong>
+      <div class="task-meta">
+        <span>${escapeHtml(getHabitSectionLabel(clean.section))}</span>
+        ${clean.durationMinutes > 0 ? `<span>· ${escapeHtml(t('habitDurationBadge', { minutes: clean.durationMinutes }))}</span>` : ''}
+        ${clean.reminders.length > 0 ? `<span>· ⏰ ${escapeHtml(clean.reminders.join(', '))}</span>` : ''}
+        ${logNote ? `<span>· 📝 ${escapeHtml(logNote)}</span>` : ''}
+      </div>
+    </div>
+  </div>`
+}
+
+const renderSummaryTaskRow = (user, task, today, showScheduledDay = false, prefix = 'sum') => {
+  const isOverdue = task.status !== 'completed' && Boolean(task.dueDate) && task.dueDate < today
+  const scheduledText = task.dueDate
+    ? formatDate(task.dueDate, { weekday: 'long', month: 'short', day: 'numeric' })
+    : t('noDeadline')
+  return `<div class="summary-check-item${task.status === 'completed' ? ' is-done' : ''}">
+    <input class="task-check" id="${prefix}-task-${task.id}" name="${prefix}-task-${task.id}" type="checkbox" data-action="toggle-task" data-id="${task.id}"${task.status === 'completed' ? ' checked' : ''} aria-label="${escapeHtml(task.title)}">
+    <div class="task-main">
+      <strong>${task.pinned ? '📌 ' : ''}${escapeHtml(task.title)}</strong>
+      <div class="task-meta">
+        <span>${escapeHtml(getSubjectName(user.id, task.subjectId) || t('unassigned'))}</span>
+        <span>·</span>
+        <span class="pill pill-${task.priority}">${escapeHtml(priorityLabel(task.priority))}</span>
+        ${isOverdue ? `<span class="pill pill-overdue">${escapeHtml(t('statusOverdue'))}</span>` : ''}
+        ${showScheduledDay ? `<span class="pill">${escapeHtml(t('summaryScheduledFor', { day: scheduledText }))}</span>` : ''}
+      </div>
+    </div>
+  </div>`
+}
+
+const renderSummaryPage = (user, wakeExpanded = false) => {
+  const today = todayKey()
+  const wakeLog = getWakeLog(today)
+  const allTasks = getTasks(user.id)
+  const allHabits = getHabits(user.id).map(ensureHabitDefaults)
+  const sectionOrder = { morning: 0, afternoon: 1, night: 2, others: 3 }
+  const scheduledTodayHabits = allHabits
+    .filter((habit) => isHabitScheduledOnDate(habit, today))
+    .sort((a, b) => (sectionOrder[a.section] ?? 4) - (sectionOrder[b.section] ?? 4))
+
+  const morningHabits = scheduledTodayHabits.filter((habit) => habit.section === 'morning')
+  const habitsDoneToday = scheduledTodayHabits.filter((habit) => (habit.checkins || []).includes(today))
+  const habitsNotDoneToday = scheduledTodayHabits.filter((habit) => !(habit.checkins || []).includes(today))
+
+  const todayTasks = allTasks
+    .filter((task) => task.status !== 'completed' && task.dueDate === today)
+    .sort(compareByPinDuePriority)
+  const deferredTasks = allTasks
+    .filter((task) => task.status !== 'completed' && task.dueDate && task.dueDate !== today)
+    .sort(compareByPinDuePriority)
+  const remainingTodayAndOverdueTasks = allTasks
+    .filter((task) => task.status !== 'completed' && task.dueDate && task.dueDate <= today)
+    .sort(compareByPinDuePriority)
+  const completedTodayTasks = allTasks.filter((task) => task.status === 'completed' && task.completedAt?.slice(0, 10) === today)
+
+  const focusToday = getFocusMinutesForDate(user.id, today)
+  const focusGoal = getPomoSettings().dailyGoalMin
+
+  const totalItemsToday = scheduledTodayHabits.length + remainingTodayAndOverdueTasks.length + completedTodayTasks.length
+  const doneItemsToday = habitsDoneToday.length + completedTodayTasks.length
+  const dailyPct = totalItemsToday > 0 ? Math.round(doneItemsToday / totalItemsToday * 100) : 0
+
+  const showWakeRoutine = Boolean(wakeExpanded || wakeLog.wakeTime)
+  const wakeButtonText = wakeLog.wakeTime
+    ? t('wakeBtnDone', { time: wakeLog.wakeTime })
+    : t('wakeBtnIdle')
+
+  const wakeRoutineHtml = showWakeRoutine
+    ? `<div class="wake-checklist-box">
+        <div class="summary-subhead" style="margin-top:0">${escapeHtml(t('wakeChecklistTitle'))} (${morningHabits.length})</div>
+        ${morningHabits.length === 0
+          ? `<p style="margin:0;font-size:12px;color:var(--muted)">${escapeHtml(t('wakeChecklistEmpty'))}</p>`
+          : morningHabits.map((h) => renderSummaryHabitRow(h, today, 'wake')).join('')}
+      </div>`
+    : ''
+
+  const allTodayHabitsHtml = scheduledTodayHabits.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoHabitsToday'))}</p>`
+    : scheduledTodayHabits.map((h) => renderSummaryHabitRow(h, today, 'start')).join('')
+
+  const todayTasksHtml = todayTasks.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoTasksToday'))}</p>`
+    : todayTasks.map((task) => renderSummaryTaskRow(user, task, today, false, 'today')).join('')
+
+  const deferredTasksHtml = deferredTasks.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoDeferred'))}</p>`
+    : deferredTasks.map((task) => renderSummaryTaskRow(user, task, today, true, 'def')).join('')
+
+  const doneTodayTasksHtml = completedTodayTasks.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoCompletedToday'))}</p>`
+    : completedTodayTasks.map((task) => renderSummaryTaskRow(user, task, today, false, 'done')).join('')
+
+  const doneTodayHabitsHtml = habitsDoneToday.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoHabitsDoneYet'))}</p>`
+    : habitsDoneToday.map((h) => renderSummaryHabitRow(h, today, 'done')).join('')
+
+  const notDoneTasksHtml = remainingTodayAndOverdueTasks.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryAllTasksDone'))}</p>`
+    : remainingTodayAndOverdueTasks.map((task) => renderSummaryTaskRow(user, task, today, true, 'rem')).join('')
+
+  const notDoneHabitsHtml = habitsNotDoneToday.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryAllHabitsDone'))}</p>`
+    : habitsNotDoneToday.map((h) => renderSummaryHabitRow(h, today, 'rem')).join('')
+
+  return `
+${renderPageHeading({ eyebrow: escapeHtml(t('summaryEyebrow')), title: escapeHtml(t('summaryTitle')), text: escapeHtml(t('summarySubtitle')), action: `<div class="table-actions"><a class="btn btn-secondary btn-small" href="#/history">⏱ ${escapeHtml(t('navHistory'))}</a><span class="pill pill-completed">🏆 ${escapeHtml(t('summaryDailyScoreLabel', { percent: dailyPct }))}</span></div>` })}
+
+<section class="wake-hero reveal">
+  <div class="wake-hero-top">
+    <div>
+      <h2>${escapeHtml(t('wakeCardTitle'))}</h2>
+      <p>${escapeHtml(t('wakeCardSub'))}</p>
+      ${wakeLog.wakeTime ? `<div style="margin-top:8px">${renderAwakeBadge(wakeLog.wakeTime)}</div>` : ''}
+    </div>
+    <button class="btn btn-primary" type="button" data-action="wake-up-now">${escapeHtml(wakeButtonText)}</button>
+  </div>
+  <form data-form="wake-time" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px" novalidate>
+    <label for="wake_time_input" style="font-size:12px;font-weight:700;color:var(--muted)">${escapeHtml(t('wakeTimeLabel'))}:</label>
+    <input id="wake_time_input" name="wake_time_input" type="time" value="${escapeHtml(wakeLog.wakeTime || currentTimeHHMM())}" style="min-height:36px;padding:6px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text)" required>
+    <button class="btn btn-secondary btn-small" type="submit">${escapeHtml(t('saveWakeTimeBtn'))}</button>
   </form>
-</section>`
+  ${wakeRoutineHtml}
+</section>
+
+<div class="summary-grid">
+  <section class="panel reveal">
+    ${renderPanelHeader({ title: escapeHtml(t('startOfDayTitle')), subtitle: escapeHtml(t('startOfDaySub')) })}
+    <div class="summary-subhead">${escapeHtml(t('summaryTodayHabitsTitle', { count: scheduledTodayHabits.length }))}</div>
+    ${allTodayHabitsHtml}
+    <div class="summary-subhead">${escapeHtml(t('summaryTodayTasksTitle', { count: todayTasks.length }))}</div>
+    ${todayTasksHtml}
+    <div class="summary-subhead">${escapeHtml(t('summaryDeferredTasksTitle', { count: deferredTasks.length }))}</div>
+    ${deferredTasksHtml}
+  </section>
+
+  <section class="panel reveal">
+    ${renderPanelHeader({ title: escapeHtml(t('endOfDayTitle')), subtitle: escapeHtml(t('endOfDaySub')) })}
+    <div class="habit-meta-pills" style="margin-top:0;margin-bottom:12px">
+      <span class="pill pill-completed">${escapeHtml(t('summaryHabitsDoneLabel', { done: habitsDoneToday.length, total: scheduledTodayHabits.length }))}</span>
+      <span class="pill pill-progress">🍅 ${escapeHtml(t('summaryFocusTodayLabel', { done: focusToday, goal: focusGoal }))}</span>
+    </div>
+    <div class="summary-subhead">${escapeHtml(t('summaryDoneTodayTitle'))} — ${escapeHtml(t('navTasks'))} (${completedTodayTasks.length})</div>
+    ${doneTodayTasksHtml}
+    <div class="summary-subhead">${escapeHtml(t('summaryDoneTodayTitle'))} — ${escapeHtml(t('navHabits'))} (${habitsDoneToday.length})</div>
+    ${doneTodayHabitsHtml}
+    <div class="summary-subhead">${escapeHtml(t('summaryNotDoneTodayTitle'))} — ${escapeHtml(t('navTasks'))} (${remainingTodayAndOverdueTasks.length})</div>
+    ${notDoneTasksHtml}
+    <div class="summary-subhead">${escapeHtml(t('summaryNotDoneTodayTitle'))} — ${escapeHtml(t('navHabits'))} (${habitsNotDoneToday.length})</div>
+    ${notDoneHabitsHtml}
+    <form data-form="evening-note" style="margin-top:16px" novalidate>
+      <div class="form-field">
+        <label for="evening_note">${escapeHtml(t('summaryEveningNoteLabel'))}</label>
+        <textarea id="evening_note" name="evening_note" maxlength="1000" placeholder="${escapeHtml(t('summaryEveningNotePlaceholder'))}">${escapeHtml(wakeLog.eveningNote || '')}</textarea>
+      </div>
+      <div class="btn-wrap" style="margin-top:10px">
+        <button class="btn btn-secondary" type="submit">${escapeHtml(t('summarySaveNoteBtn'))}</button>
+      </div>
+    </form>
+  </section>
+</div>`
+}
+
+/* ---------- Daily Activity Log & Past Days Archive (#/history) ---------- */
+
+const renderHistoryPage = (user, selectedDate = todayKey(), category = 'all') => {
+  const dateKey = isValidDateKey(selectedDate) ? selectedDate : todayKey()
+  const archive = getDayArchive(user.id, dateKey)
+  const prevDay = addDaysToKey(dateKey, -1)
+  const nextDay = addDaysToKey(dateKey, 1)
+  const today = todayKey()
+  const prettyDate = formatDate(dateKey, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+
+  const last14 = getLastNDaysKeys(14)
+  const allLogs = getActivityLog(user.id)
+  const activeDatesSet = new Set([
+    ...allLogs.map((e) => e.dateKey),
+    ...getFocusSessions(user.id).map((s) => s.dateKey || s.completedAt?.slice(0, 10)),
+    ...getTasks(user.id).filter((t) => t.completedAt).map((t) => t.completedAt.slice(0, 10)),
+    ...getHabits(user.id).flatMap((h) => h.checkins || [])
+  ])
+
+  const stripHtml = `<div class="day-strip">${last14.map((dKey) => {
+    const dayShort = formatDate(dKey, { weekday: 'short' })
+    const dayNum = parseDateKey(dKey).getDate()
+    const isActive = dKey === dateKey
+    const hasActivity = activeDatesSet.has(dKey)
+    return `<a class="day-strip-btn${isActive ? ' active' : ''}${hasActivity ? ' has-activity' : ''}" href="#/history?date=${dKey}" aria-label="${escapeHtml(dKey)}">
+      <span>${escapeHtml(dayShort)}</span>
+      <strong>${dayNum}</strong>
+      <span class="strip-dot"></span>
+    </a>`
+  }).join('')}</div>`
+
+  const navControls = `<div class="history-nav-bar">
+    <a class="btn btn-secondary btn-small" href="#/history?date=${prevDay}" aria-label="${escapeHtml(t('historyPrevDay'))}">${backArrow()}</a>
+    <input type="date" id="history_date_picker" name="history_date_picker" data-history-date value="${dateKey}" aria-label="${escapeHtml(t('historyPickDateAria'))}">
+    <a class="btn btn-secondary btn-small" href="#/history">${escapeHtml(t('todayBtn'))}</a>
+    ${dateKey < today ? `<a class="btn btn-secondary btn-small" href="#/history?date=${nextDay}" aria-label="${escapeHtml(t('historyNextDay'))}">${forwardArrow()}</a>` : ''}
+  </div>`
+
+  const statsHtml = `<section class="stats-grid">
+    <article class="stat-card reveal"><div class="stat-top">${escapeHtml(t('historyStatWake'))} <span class="stat-icon">☀️</span></div><div class="stat-value">${escapeHtml(archive.wakeLog.wakeTime || t('historyStatNotLogged'))}</div></article>
+    <article class="stat-card reveal"><div class="stat-top">${escapeHtml(t('historyStatTasks'))} <span class="stat-icon">✓</span></div><div class="stat-value">${archive.completedTasks.length}</div></article>
+    <article class="stat-card reveal"><div class="stat-top">${escapeHtml(t('historyStatHabits'))} <span class="stat-icon">🔥</span></div><div class="stat-value">${archive.completedHabits.length}/${archive.scheduledHabits.length}</div></article>
+    <article class="stat-card reveal"><div class="stat-top">${escapeHtml(t('historyStatFocus'))} <span class="stat-icon">🍅</span></div><div class="stat-value">${archive.focusMinutes}m</div></article>
+  </section>`
+
+  const categories = [
+    ['all', t('historyFilterAll')],
+    ['tasks', t('historyFilterTasks')],
+    ['habits', t('historyFilterHabits')],
+    ['focus', t('historyFilterFocus')],
+    ['routine', t('historyFilterRoutine')]
+  ]
+  const catTabsHtml = `<div class="smart-tabs">${categories.map(([key, label]) => {
+    const cnt = key === 'all' ? archive.events.length : archive.events.filter((e) => e.category === key).length
+    return `<button type="button" class="smart-tab${category === key ? ' active' : ''}" data-action="select-history-cat" data-cat="${key}">${escapeHtml(label)}<span class="tab-count">${cnt}</span></button>`
+  }).join('')}</div>`
+
+  const visibleEvents = category === 'all' ? archive.events : archive.events.filter((e) => e.category === category)
+  const timelineHtml = visibleEvents.length === 0
+    ? renderEmptyState({ icon: '⏱', title: escapeHtml(t('historyEmptyDay')), text: escapeHtml(prettyDate) })
+    : `<div class="timeline-list">${visibleEvents.map((ev) => {
+      const actionLabel = t(`act_${ev.type}`)
+      const minsPill = ev.minutes > 0 ? ` <span class="pill pill-completed">+${ev.minutes}m</span>` : ''
+      return `<div class="timeline-item">
+        <span class="timeline-time">${escapeHtml(ev.time)}</span>
+        <span class="timeline-icon">${escapeHtml(ev.icon)}</span>
+        <div class="timeline-body">
+          <strong>${escapeHtml(actionLabel)}: ${escapeHtml(ev.title)}${minsPill}</strong>
+          ${ev.detail ? `<small>${escapeHtml(ev.detail)}</small>` : ''}
+        </div>
+      </div>`
+    }).join('')}</div>`
+
+  const sideNotesHtml = `
+    ${archive.wakeLog.eveningNote ? `<section class="panel reveal">${renderPanelHeader({ title: escapeHtml(t('historyEveningNoteTitle')), subtitle: escapeHtml(prettyDate) })}<p style="margin:0;font-size:13px;white-space:pre-wrap">${escapeHtml(archive.wakeLog.eveningNote)}</p></section>` : ''}
+    <section class="panel reveal">
+      ${renderPanelHeader({ title: escapeHtml(t('summaryDoneTodayTitle')), subtitle: escapeHtml(prettyDate) })}
+      <div class="summary-subhead">${escapeHtml(t('navTasks'))} (${archive.completedTasks.length})</div>
+      ${archive.completedTasks.length === 0 ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoCompletedToday'))}</p>` : archive.completedTasks.map((tk) => `<div class="summary-check-item is-done"><span>✓</span><div class="task-main"><strong>${escapeHtml(tk.title)}</strong></div></div>`).join('')}
+      <div class="summary-subhead">${escapeHtml(t('navHabits'))} (${archive.completedHabits.length})</div>
+      ${archive.completedHabits.length === 0 ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('summaryNoHabitsDoneYet'))}</p>` : archive.completedHabits.map((h) => `<div class="summary-check-item is-done"><span>${escapeHtml(h.icon)}</span><div class="task-main"><strong>${escapeHtml(h.name)}</strong></div></div>`).join('')}
+      ${archive.missedHabits.length > 0 ? `<div class="summary-subhead">${escapeHtml(t('historyMissedHabitsTitle', { count: archive.missedHabits.length }))}</div>${archive.missedHabits.map((h) => `<div class="summary-check-item"><span>${escapeHtml(h.icon)}</span><div class="task-main"><strong>${escapeHtml(h.name)}</strong></div></div>`).join('')}` : ''}
+    </section>`
+
+  return `
+${renderPageHeading({ eyebrow: escapeHtml(t('historyEyebrow')), title: escapeHtml(t('historyTitle')), text: escapeHtml(t('historySubtitle')), action: navControls })}
+${stripHtml}
+${statsHtml}
+<div class="dashboard-grid">
+  <section class="panel reveal">
+    ${renderPanelHeader({ title: escapeHtml(t('historyTimelineTitle', { count: visibleEvents.length })), subtitle: escapeHtml(t('historyTimelineSub', { date: prettyDate })) })}
+    ${catTabsHtml}
+    ${timelineHtml}
+  </section>
+  <div>${sideNotesHtml}</div>
+</div>`
 }
 
 /* ---------- Subjects ---------- */
@@ -4174,7 +5703,7 @@ const renderCalendar = (user, monthKey) => {
   const toolbar = `<div class="calendar-toolbar"><a class="btn btn-secondary btn-small" href="#/calendar?month=${toMonthKey(shiftMonth(firstOfMonth, -1))}" aria-label="${escapeHtml(t('prevMonthAria'))}">${backArrow()}</a><a class="btn btn-secondary btn-small" href="#/calendar">${escapeHtml(t('todayBtn'))}</a><a class="btn btn-secondary btn-small" href="#/calendar?month=${toMonthKey(shiftMonth(firstOfMonth, 1))}" aria-label="${escapeHtml(t('nextMonthAria'))}">${forwardArrow()}</a></div>`
 
   return `
-${renderPageHeading({ eyebrow: escapeHtml(t('calendarEyebrow')), title: escapeHtml(t('calendarHeading')), text: escapeHtml(t('calendarSubtitle')), action: renderAddTaskButton() })}
+${renderPageHeading({ eyebrow: escapeHtml(t('calendarEyebrow')), title: escapeHtml(t('calendarHeading')), text: escapeHtml(t('calendarSubtitle')), action: `<div class="table-actions"><button class="btn btn-secondary" type="button" data-action="export-all-ics">${escapeHtml(t('exportIcsAllBtn'))}</button>${renderAddTaskButton()}</div>` })}
 <section class="panel reveal">
   ${renderPanelHeader({ title: escapeHtml(monthTitle), subtitle: escapeHtml(t('calendarPanelSub')), side: toolbar })}
   <div class="calendar-grid">${getWeekDays().map((day) => `<div class="calendar-day-name">${escapeHtml(day)}</div>`).join('')}${cells}</div>
@@ -4264,6 +5793,7 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('dataEyebrow')), title: escapeHtml(t
       <div class="btn-wrap">
         <button class="btn btn-primary" type="button" data-action="export-json">↓ ${escapeHtml(t('exportJsonBtn'))}</button>
         <button class="btn btn-secondary" type="button" data-action="trigger-import-json">↑ ${escapeHtml(t('importJsonBtn'))}</button>
+        <button class="btn btn-secondary" type="button" data-action="export-all-ics">${escapeHtml(t('exportIcsAllBtn'))}</button>
         <input class="file-input-hidden" id="backup_file_input" name="backup_file_input" type="file" accept=".json,application/json" data-backup-file>
       </div>
     </section>
@@ -4280,8 +5810,42 @@ ${renderPageHeading({ eyebrow: escapeHtml(t('dataEyebrow')), title: escapeHtml(t
       </form>
     </section>
   </div>
-</div>`
+</div>
+${renderBackupVaultPanel(isSyncBusy)}`
 }
+
+const renderBackupVaultPanel = (isSyncBusy = false) => {
+  const cloudList = getCachedCloudBackups()
+  const localList = getLocalSafetySnapshots()
+  const disabledAttr = isSyncBusy ? ' disabled' : ''
+
+  const cloudHtml = cloudList.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('noCloudBackupsYet'))}</p>`
+    : `<div class="pomo-log-list">${cloudList.map((item) => `<div class="pomo-log-row"><div><strong>📅 ${escapeHtml(item.dateKey)}</strong><span class="table-sub">${escapeHtml(t('summaryCounts', { subjects: item.subjectsCount, tasks: item.tasksCount, habits: item.habitsCount }))}</span></div><button class="btn btn-secondary btn-small" type="button" data-action="restore-cloud-backup" data-date="${escapeHtml(item.dateKey)}" data-confirm="${escapeHtml(t('confirmRestoreBackup'))}"${disabledAttr}>↺ ${escapeHtml(t('restoreBackupBtn'))}</button></div>`).join('')}</div>`
+
+  const localHtml = localList.length === 0
+    ? `<p style="font-size:12px;color:var(--muted);margin:0">${escapeHtml(t('noLocalSnapshotsYet'))}</p>`
+    : `<div class="pomo-log-list">${localList.map((item) => `<div class="pomo-log-row"><div><strong>💾 ${escapeHtml(formatDateTime(item.savedAt))}</strong><span class="table-sub">${escapeHtml(t('summaryCounts', { subjects: item.subjectsCount, tasks: item.tasksCount, habits: item.habitsCount }))}</span></div><button class="btn btn-secondary btn-small" type="button" data-action="restore-local-snapshot" data-id="${escapeHtml(item.id)}" data-confirm="${escapeHtml(t('confirmRestoreBackup'))}"${disabledAttr}>↺ ${escapeHtml(t('restoreBackupBtn'))}</button></div>`).join('')}</div>`
+
+  return `<section class="panel reveal" style="margin-top:20px">
+    ${renderPanelHeader({
+      title: escapeHtml(t('vaultPanelTitle')),
+      subtitle: escapeHtml(t('vaultPanelSub')),
+      side: `<div class="table-actions"><button class="btn btn-primary btn-small" type="button" data-action="save-cloud-backup"${disabledAttr}>☁ ${escapeHtml(t('saveCloudBackupNowBtn'))}</button><button class="btn btn-secondary btn-small" type="button" data-action="refresh-cloud-backups"${disabledAttr}>🔄 ${escapeHtml(t('refreshBackupsBtn'))}</button></div>`
+    })}
+    <div class="summary-grid">
+      <div>
+        <div class="summary-subhead" style="margin-top:0">${escapeHtml(t('cloudBackupsSubhead'))}</div>
+        ${cloudHtml}
+      </div>
+      <div>
+        <div class="summary-subhead" style="margin-top:0">${escapeHtml(t('localSnapshotsSubhead'))}</div>
+        ${localHtml}
+      </div>
+    </div>
+  </section>`
+}
+
 
 // Hash router, rendering, i18n, TickTick interactions (Quick-Add, Kanban, Matrix, Pomodoro, Habits) & GitHub Sync
 
@@ -4291,6 +5855,8 @@ const VIEW_MODE_KEY = 'studyflow-tasks-view'
 let pendingFlashes = []
 let isSyncBusy = false
 let draggedKanbanTaskId = 0
+let wakePanelExpanded = false
+let historyCategoryFilter = 'all'
 
 const taskFilterState = {
   search: '',
@@ -4453,6 +6019,16 @@ const resolveRoute = (user, segments, query) => {
     return { pageTitle: t('navMatrix'), activePage: 'matrix', content: renderMatrixPage(user) }
   }
 
+  if (section === 'summary') {
+    return { pageTitle: t('navSummary'), activePage: 'summary', content: renderSummaryPage(user, wakePanelExpanded) }
+  }
+
+  if (section === 'history') {
+    const requestedDate = query.get('date') || todayKey()
+    const dateKey = isValidDateKey(requestedDate) ? requestedDate : todayKey()
+    return { pageTitle: t('navHistory'), activePage: 'history', content: renderHistoryPage(user, dateKey, historyCategoryFilter) }
+  }
+
   if (section === 'pomodoro') {
     return { pageTitle: t('navPomodoro'), activePage: 'pomodoro', content: renderPomodoroPage(user) }
   }
@@ -4496,6 +6072,11 @@ const resolveRoute = (user, segments, query) => {
           renderRoute(true)
         }, 0)
       }
+    }
+    if (getCachedCloudBackups().length === 0 && navigator.onLine && loadFirebaseConfig().roomId) {
+      fetchCloudBackupsList().then((list) => {
+        if (list.length > 0 && location.hash.startsWith('#/data')) renderRoute(true)
+      })
     }
     return { pageTitle: t('navData'), activePage: 'data', content: renderDataPage(user, isSyncBusy) }
   }
@@ -4626,17 +6207,65 @@ const handleHabitSubmit = (form, user) => {
   const habitId = Number(form.dataset.id) || 0
   const name = readField(form, 'habit_name').trim()
   const icon = readField(form, 'habit_icon').trim() || '🔥'
-  const targetPerWeek = Number(readField(form, 'habit_target')) || 7
   const color = readField(form, 'habit_color') || SUBJECT_DEFAULT_COLOR
+  const frequencyType = readField(form, 'habit_freq_type') || 'daily'
+  const rawDays = readField(form, 'habit_days').split(',').filter(Boolean).map(Number)
+  const targetPerWeek = Number(readField(form, 'habit_target')) || 7
+  const intervalDays = Number(readField(form, 'habit_interval')) || 2
+  const goalType = readField(form, 'habit_goal_type') || 'all'
+  const goalAmount = Number(readField(form, 'habit_goal_amount')) || 1
+  const goalUnit = readField(form, 'habit_goal_unit').trim()
+  const durationMinutes = Math.max(0, Math.min(480, Number(readField(form, 'habit_duration_min')) || 0))
+  const startDate = readField(form, 'habit_start_date') || todayKey()
+  const rawGoalDays = readField(form, 'habit_goal_days') || 'forever'
+  const goalDays = rawGoalDays === 'forever' ? 'forever' : Number(rawGoalDays)
+  const section = readField(form, 'habit_section') || 'others'
+  const autoLogPopup = Boolean(form.elements.namedItem('habit_auto_log')?.checked)
+  const reminders = [...form.querySelectorAll('[data-habit-reminder-time]')]
+    .map((input) => String(input.value || '').trim())
+    .filter((val) => isValidTimeKey(val))
 
   if (name.length < 2 || name.length > 80) {
     showFormErrors([t('errHabitNameLen')])
     return
   }
 
-  saveHabit(user.id, habitId, { name, icon, color, targetPerWeek })
+  saveHabit(user.id, habitId, {
+    name,
+    icon,
+    color,
+    frequencyType,
+    daysOfWeek: rawDays,
+    targetPerWeek,
+    intervalDays,
+    goalType,
+    goalAmount,
+    goalUnit,
+    durationMinutes,
+    startDate,
+    goalDays,
+    section,
+    reminders,
+    autoLogPopup
+  })
   flash('success', habitId ? t('msgHabitUpdated') : t('msgHabitCreated'))
   navigate('#/habits')
+}
+
+const handleEveningNoteSubmit = (form) => {
+  const note = readField(form, 'evening_note')
+  saveEveningNote(todayKey(), note)
+  flash('success', t('msgEveningNoteSaved'))
+  renderRoute(true)
+}
+
+const handleWakeTimeSubmit = (form) => {
+  const wakeTime = readField(form, 'wake_time_input').trim()
+  const saved = setWakeUpTime(todayKey(), wakeTime)
+  if (!saved) return
+  wakePanelExpanded = true
+  flash('success', t('msgWakeRecorded', { time: saved.wakeTime }))
+  renderRoute(true)
 }
 
 const handlePomoSettingsSubmit = (form) => {
@@ -4694,6 +6323,8 @@ const FORM_HANDLERS = {
   task: handleTaskSubmit,
   subject: handleSubjectSubmit,
   habit: handleHabitSubmit,
+  'evening-note': handleEveningNoteSubmit,
+  'wake-time': handleWakeTimeSubmit,
   'pomo-settings': handlePomoSettingsSubmit,
   'firebase-sync': handleFirebaseSyncSubmit,
   profile: handleProfileSubmit
@@ -4768,11 +6399,77 @@ const handleFirebaseDisconnect = () => {
   renderRoute(true)
 }
 
+const handleSaveCloudBackupNow = async () => {
+  if (isSyncBusy) return
+  isSyncBusy = true
+  renderRoute(true)
+  try {
+    const res = await saveDailyCloudBackup(true)
+    await fetchCloudBackupsList()
+    if (res.ok) flash('success', t('msgCloudBackupSaved', { date: res.dateKey || todayKey() }))
+  } finally {
+    isSyncBusy = false
+    renderRoute(true)
+  }
+}
+
+const handleRefreshCloudBackups = async () => {
+  if (isSyncBusy) return
+  isSyncBusy = true
+  renderRoute(true)
+  try {
+    await fetchCloudBackupsList()
+  } finally {
+    isSyncBusy = false
+    renderRoute(true)
+  }
+}
+
+const handleRestoreCloudBackup = async (element) => {
+  if (isSyncBusy) return
+  const dateKey = element.dataset.date || ''
+  isSyncBusy = true
+  renderRoute(true)
+  try {
+    const res = await restoreCloudBackupByDate(dateKey)
+    if (res.ok) flash('success', t('msgBackupRestored', { subjects: res.subjectsCount, tasks: res.tasksCount }))
+    else flash('error', t('errInvalidBackup'))
+  } finally {
+    isSyncBusy = false
+    renderRoute(true)
+  }
+}
+
+const handleRestoreLocalSnapshot = (element) => {
+  const snapshotId = element.dataset.id || ''
+  const res = restoreLocalSafetySnapshot(snapshotId)
+  if (res.ok) flash('success', t('msgBackupRestored', { subjects: res.subjectsCount, tasks: res.tasksCount }))
+  else flash('error', t('errInvalidBackup'))
+  renderRoute(true)
+}
+
 const handleExportJson = () => {
   downloadJsonBackup()
   flash('success', t('msgExported'))
   renderRoute(true)
 }
+
+const handleExportIcs = (options) => {
+  const result = downloadIcsFile(getCurrentUser(), options)
+  if (!result.ok) {
+    showLiveToast('error', t('errIcsEmpty'))
+    return
+  }
+  showLiveToast('success', t('msgIcsExported', { count: result.count }))
+}
+
+const handleExportAllIcs = () => handleExportIcs({ includeHabits: true, includeTasks: true })
+const handleExportHabitsIcs = () => handleExportIcs({ includeHabits: true, includeTasks: false })
+const handleExportSingleHabitIcs = (element) => handleExportIcs({
+  includeHabits: true,
+  includeTasks: false,
+  singleHabitId: Number(element.dataset.id) || 0
+})
 
 const handleTriggerImportJson = () => {
   document.getElementById('backup_file_input')?.click()
@@ -4916,7 +6613,114 @@ const handleDeleteSubject = (user, subjectId) => {
 
 const handleToggleHabitDay = (element) => {
   const user = getCurrentUser()
-  toggleHabitCheckin(user.id, Number(element.dataset.id), element.dataset.date)
+  const habitId = Number(element.dataset.id)
+  const dateKey = element.dataset.date
+  const outcome = toggleHabitCheckin(user.id, habitId, dateKey)
+  if (outcome?.loggedMinutes > 0) {
+    flash('success', t('msgHabitStudyLogged', { minutes: outcome.loggedMinutes }))
+  }
+  if (outcome?.checked && outcome.habit?.autoLogPopup) {
+    const existing = outcome.habit.logs?.[dateKey] || ''
+    const note = window.prompt(t('habitLogPrompt', { name: outcome.habit.name }), existing)
+    if (note !== null) {
+      saveHabitLog(user.id, habitId, dateKey, note)
+      flash('success', t('habitLogSaved'))
+    }
+  }
+  renderRoute(true)
+}
+
+const handleSelectHabitFreq = (element) => {
+  const freq = element.dataset.freq || 'daily'
+  const hidden = document.getElementById('habit_freq_type')
+  if (hidden) hidden.value = freq
+  document.querySelectorAll('[data-action="select-habit-freq"]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.freq === freq)
+  })
+  document.querySelectorAll('[data-freq-pane]').forEach((pane) => {
+    pane.hidden = pane.dataset.freqPane !== freq
+  })
+}
+
+const handleToggleHabitFormDay = (element) => {
+  const hidden = document.getElementById('habit_days')
+  if (!hidden) return
+  const dayIdx = Number(element.dataset.dayIdx)
+  const current = new Set(hidden.value.split(',').filter(Boolean).map(Number))
+  if (current.has(dayIdx)) {
+    if (current.size <= 1) return
+    current.delete(dayIdx)
+  } else {
+    current.add(dayIdx)
+  }
+  const sorted = [...current].sort((a, b) => a - b)
+  hidden.value = sorted.join(',')
+  element.classList.toggle('selected', current.has(dayIdx))
+  element.setAttribute('aria-pressed', String(current.has(dayIdx)))
+}
+
+const handleSelectHabitSection = (element) => {
+  const sec = element.dataset.section || 'others'
+  const hidden = document.getElementById('habit_section')
+  if (hidden) hidden.value = sec
+  document.querySelectorAll('[data-action="select-habit-section"]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.section === sec)
+  })
+}
+
+const handleAddHabitSection = () => {
+  const raw = window.prompt(t('habitAddSectionPrompt'))
+  if (!raw || !raw.trim()) return
+  const added = addCustomHabitSection(raw)
+  if (!added) return
+  const container = document.getElementById('habitSectionPills')
+  const hidden = document.getElementById('habit_section')
+  if (!container || !hidden) return
+  let targetBtn = [...container.querySelectorAll('[data-action="select-habit-section"]')].find((b) => b.dataset.section === added)
+  if (!targetBtn) {
+    targetBtn = document.createElement('button')
+    targetBtn.type = 'button'
+    targetBtn.className = 'section-pill-btn'
+    targetBtn.dataset.action = 'select-habit-section'
+    targetBtn.dataset.section = added
+    targetBtn.textContent = getHabitSectionLabel(added)
+    container.appendChild(targetBtn)
+  }
+  handleSelectHabitSection(targetBtn)
+}
+
+const handleAddHabitReminder = () => {
+  const list = document.getElementById('habitReminderList')
+  if (!list) return
+  const idx = list.querySelectorAll('[data-habit-reminder-row]').length
+  const wrapper = document.createElement('div')
+  wrapper.innerHTML = renderHabitReminderRow('09:00', idx)
+  const row = wrapper.firstElementChild
+  if (row) {
+    list.appendChild(row)
+    row.querySelector('input[type="time"]')?.focus()
+  }
+  const emptyHint = document.getElementById('habitReminderEmptyHint')
+  if (emptyHint) emptyHint.hidden = true
+}
+
+const handleRemoveHabitReminder = (element) => {
+  const row = element.closest('[data-habit-reminder-row]')
+  if (row) row.remove()
+  const list = document.getElementById('habitReminderList')
+  const emptyHint = document.getElementById('habitReminderEmptyHint')
+  if (list && emptyHint) emptyHint.hidden = list.querySelectorAll('[data-habit-reminder-row]').length > 0
+}
+
+const handleWakeUpNow = () => {
+  const log = recordWakeUpNow(todayKey())
+  wakePanelExpanded = true
+  flash('success', t('msgWakeRecorded', { time: log.wakeTime }))
+  navigate('#/summary')
+}
+
+const handleSelectHistoryCat = (element) => {
+  historyCategoryFilter = element.dataset.cat || 'all'
   renderRoute(true)
 }
 
@@ -4983,7 +6787,14 @@ const UI_ACTIONS = {
   'toggle-sync-code-vis': handleToggleSyncCodeVis,
   'firebase-sync-now': handleFirebaseSyncNow,
   'firebase-disconnect': handleFirebaseDisconnect,
+  'save-cloud-backup': handleSaveCloudBackupNow,
+  'refresh-cloud-backups': handleRefreshCloudBackups,
+  'restore-cloud-backup': handleRestoreCloudBackup,
+  'restore-local-snapshot': handleRestoreLocalSnapshot,
   'export-json': handleExportJson,
+  'export-all-ics': handleExportAllIcs,
+  'export-habits-ics': handleExportHabitsIcs,
+  'export-habit-ics': handleExportSingleHabitIcs,
   'trigger-import-json': handleTriggerImportJson,
   'set-task-stage': handleSetTaskStage,
   'toggle-subtask': handleToggleSubtask,
@@ -4994,6 +6805,14 @@ const UI_ACTIONS = {
   'set-view-mode': handleSetViewMode,
   'enable-notifications': handleEnableNotifications,
   'toggle-habit-day': handleToggleHabitDay,
+  'select-habit-freq': handleSelectHabitFreq,
+  'toggle-habit-form-day': handleToggleHabitFormDay,
+  'select-habit-section': handleSelectHabitSection,
+  'add-habit-section': handleAddHabitSection,
+  'add-habit-reminder': handleAddHabitReminder,
+  'remove-habit-reminder': handleRemoveHabitReminder,
+  'wake-up-now': handleWakeUpNow,
+  'select-history-cat': handleSelectHistoryCat,
   'pomo-mode': handlePomoMode,
   'pomo-toggle': handlePomoToggle,
   'pomo-reset': handlePomoReset,
@@ -5048,6 +6867,13 @@ const handleInput = (event) => {
   }
   if (field.matches('[data-pomo-task]') && event.type === 'change') {
     selectPomodoroTask(field.value)
+  }
+  if (field.matches('[data-history-date]') && event.type === 'change') {
+    if (isValidDateKey(field.value)) navigate(`#/history?date=${field.value}`)
+  }
+  if (field.matches('[data-habit-goal-type]') && event.type === 'change') {
+    const amountRow = document.querySelector('[data-habit-goal-amount-row]')
+    if (amountRow) amountRow.hidden = field.value !== 'amount'
   }
   if (field.matches('[data-import-mode]')) {
     setPreferredImportMode(field.value)
@@ -5132,6 +6958,10 @@ onFirebaseStatusChange(() => {
   }
 })
 
+onFirebaseOfflineFlush((count) => {
+  showLiveToast('success', t('msgOfflineSynced', { count }))
+})
+
 onFirebaseRemoteData(() => {
   const active = document.activeElement
   const activeId = active?.id || ''
@@ -5158,9 +6988,20 @@ document.addEventListener('drop', handleDrop)
 window.addEventListener('hashchange', () => renderRoute(false))
 window.addEventListener('storage', handleStorage)
 
-startReminderWatcher((dueTask) => {
-  showLiveToast('success', t('msgReminderDue', { title: dueTask.title, time: dueTask.dueTime || '' }))
+startReminderWatcher((reminder) => {
+  if (reminder.kind === 'habit') {
+    showLiveToast('success', t('msgHabitReminderDue', { icon: reminder.icon || '⏰', title: reminder.title, time: reminder.time || '' }))
+    return
+  }
+  showLiveToast('success', t('msgReminderDue', { title: reminder.title, time: reminder.time || reminder.dueTime || '' }))
 })
+
+setInterval(() => {
+  const wakeTime = getWakeLog(todayKey()).wakeTime
+  if (!wakeTime) return
+  const text = formatAwakeBadgeText(wakeTime)
+  document.querySelectorAll('[data-awake-badge]').forEach((el) => { el.textContent = text })
+}, 60000)
 
 renderRoute()
 

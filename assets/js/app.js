@@ -254,32 +254,44 @@ const renderRoute = (preserveScroll = false) => {
 const readField = (form, fieldName) => form.elements.namedItem(fieldName)?.value ?? ''
 
 const handleQuickTaskSubmit = (form, user) => {
-  const raw = readField(form, 'quick_task_input').trim()
-  const parsed = parseQuickTaskInput(raw, taskFilterState.smartList)
-  if (parsed.title.length < 2 || parsed.title.length > 180) {
+  const title = readField(form, 'quick_task_input').trim()
+  if (title.length < 2 || title.length > 180) {
     flash('error', t('errTaskTitleLen'))
     renderRoute(true)
     return
   }
+  const rawDate = readField(form, 'quick_due_date').trim()
+  const rawTime = readField(form, 'quick_due_time').trim()
+  const repeat = readField(form, 'quick_repeat') || 'none'
+  const priority = readField(form, 'quick_priority') || 'medium'
+
+  let dueDate = rawDate && isValidDateKey(rawDate) ? rawDate : null
+  const dueTime = rawTime && isValidTimeKey(rawTime) ? rawTime : null
+  if (!dueDate) {
+    if (dueTime || taskFilterState.smartList === 'today') dueDate = todayKey()
+    else if (taskFilterState.smartList === 'tomorrow') dueDate = addDaysToKey(todayKey(), 1)
+  }
+
   const { query } = parseHash()
   const activeSubjectId = Number(query.get('subject_id')) || null
-  const inheritedTags = taskFilterState.tag && !parsed.tags.some((item) => item.toLowerCase() === taskFilterState.tag.toLowerCase())
-    ? [...parsed.tags, taskFilterState.tag]
-    : parsed.tags
+  const inheritedTags = taskFilterState.tag ? [taskFilterState.tag] : []
 
-  saveTask(user.id, 0, {
-    title: parsed.title,
+  const saved = saveTask(user.id, 0, {
+    title,
     description: '',
     subjectId: activeSubjectId && getSubject(user.id, activeSubjectId) ? activeSubjectId : null,
-    dueDate: parsed.dueDate,
-    dueTime: parsed.dueTime,
-    priority: parsed.priority,
-    repeat: parsed.repeat,
+    dueDate,
+    dueTime,
+    priority,
+    repeat,
     tags: inheritedTags,
     status: 'pending',
     pinned: false,
     subtasks: []
   })
+  if (form.elements.namedItem('quick_add_gcal')?.checked && saved) {
+    window.open(buildGoogleCalendarTaskUrl(saved), '_blank', 'noopener,noreferrer')
+  }
   flash('success', t('msgTaskAdded'))
   renderRoute(true)
 }
@@ -318,7 +330,7 @@ const handleTaskSubmit = (form, user) => {
   }
 
   const effectiveDueDate = dueDate || (dueTime ? todayKey() : null)
-  saveTask(user.id, taskId, {
+  const saved = saveTask(user.id, taskId, {
     title,
     description,
     subjectId,
@@ -331,6 +343,9 @@ const handleTaskSubmit = (form, user) => {
     pinned,
     subtasks
   })
+  if (form.elements.namedItem('add_to_gcal')?.checked && saved) {
+    window.open(buildGoogleCalendarTaskUrl(saved), '_blank', 'noopener,noreferrer')
+  }
   flash('success', taskId ? t('msgTaskUpdated') : t('msgTaskAdded'))
   navigate('#/tasks')
 }
@@ -431,6 +446,16 @@ const handlePomoSettingsSubmit = (form) => {
   renderRoute(true)
 }
 
+const handleManualFocusSubmit = (form, user) => {
+  const minutes = Math.max(1, Math.min(720, Math.round(Number(readField(form, 'manual_focus_min')) || 0)))
+  const rawDate = readField(form, 'manual_focus_date').trim()
+  const dateKey = isValidDateKey(rawDate) ? rawDate : todayKey()
+  const taskId = Number(readField(form, 'manual_focus_task')) || null
+  recordFocusSession(user.id, { taskId, durationMinutes: minutes, mode: 'manual', dateKey })
+  flash('success', t('msgManualFocusLogged', { minutes }))
+  renderRoute(true)
+}
+
 const handleFirebaseSyncSubmit = async (form) => {
   if (isSyncBusy) return
   const syncCode = readField(form, 'sync_code').trim()
@@ -469,14 +494,30 @@ const handleProfileSubmit = (form) => {
   renderRoute(true)
 }
 
+const handleCopyHabitDateSubmit = (form, user) => {
+  const habitId = Number(form.dataset.id)
+  const targetDate = readField(form, 'copy_target_date').trim()
+  if (!isValidDateKey(targetDate)) {
+    flash('error', t('errInvalidDate'))
+    renderRoute(true)
+    return
+  }
+  const habit = copyHabitToDate(user.id, habitId, targetDate)
+  if (!habit) return
+  flash('success', t('msgHabitCopiedToDate', { name: habit.name, date: targetDate }))
+  renderRoute(true)
+}
+
 const FORM_HANDLERS = {
   'quick-task': handleQuickTaskSubmit,
   task: handleTaskSubmit,
   subject: handleSubjectSubmit,
   habit: handleHabitSubmit,
+  'copy-habit-date': handleCopyHabitDateSubmit,
   'evening-note': handleEveningNoteSubmit,
   'wake-time': handleWakeTimeSubmit,
   'pomo-settings': handlePomoSettingsSubmit,
+  'manual-focus': handleManualFocusSubmit,
   'firebase-sync': handleFirebaseSyncSubmit,
   profile: handleProfileSubmit
 }
@@ -870,8 +911,38 @@ const handleWakeUpNow = () => {
   navigate('#/summary')
 }
 
+const handleQuickSetDate = (element) => {
+  const dateInput = document.getElementById('quick_due_date')
+  if (!dateInput) return
+  const targetDate = addDaysToKey(todayKey(), Number(element.dataset.offset) || 0)
+  const isSame = dateInput.value === targetDate
+  dateInput.value = isSame ? '' : targetDate
+  document.querySelectorAll('[data-action="quick-set-date"]').forEach((btn) => {
+    const btnDate = addDaysToKey(todayKey(), Number(btn.dataset.offset) || 0)
+    btn.classList.toggle('active', dateInput.value === btnDate)
+  })
+}
+
 const handleSelectHistoryCat = (element) => {
   historyCategoryFilter = element.dataset.cat || 'all'
+  renderRoute(true)
+}
+
+const handleToggleHabitCopy = (element) => {
+  const panelKey = element.dataset.panel || ''
+  if (!panelKey) return
+  const panel = document.querySelector(`[data-copy-habit-panel="${panelKey}"]`)
+  if (!panel) return
+  panel.hidden = !panel.hidden
+  element.setAttribute('aria-expanded', String(!panel.hidden))
+  if (!panel.hidden) panel.querySelector('input[type="date"]')?.focus()
+}
+
+const handleQuickCopyHabitToday = (user, habitId) => {
+  const targetDate = todayKey()
+  const habit = copyHabitToDate(user.id, habitId, targetDate)
+  if (!habit) return
+  flash('success', t('msgHabitCopiedToDate', { name: habit.name, date: targetDate }))
   renderRoute(true)
 }
 
@@ -907,6 +978,19 @@ const handlePomoSound = (element) => {
   renderRoute(true)
 }
 
+const handleManualFocusPreset = (element) => {
+  const input = document.getElementById('manual_focus_min')
+  if (!input) return
+  input.value = String(Number(element.dataset.minutes) || 30)
+  input.focus()
+}
+
+const handleDeleteFocusSession = (user, sessionId) => {
+  deleteFocusSession(user.id, sessionId)
+  flash('success', t('msgFocusSessionDeleted'))
+  renderRoute(true)
+}
+
 onPomoComplete(({ prevMode, savedSession }) => {
   if (savedSession) {
     flash('success', t('msgFocusFinished', { minutes: savedSession.durationMinutes }))
@@ -924,7 +1008,9 @@ const USER_ACTIONS = {
   'focus-task': handleFocusOnTask,
   'delete-task': handleDeleteTask,
   'delete-subject': handleDeleteSubject,
-  'delete-habit': handleDeleteHabit
+  'delete-habit': handleDeleteHabit,
+  'quick-copy-habit-today': handleQuickCopyHabitToday,
+  'delete-focus-session': handleDeleteFocusSession
 }
 
 const UI_ACTIONS = {
@@ -956,6 +1042,7 @@ const UI_ACTIONS = {
   'set-view-mode': handleSetViewMode,
   'enable-notifications': handleEnableNotifications,
   'toggle-habit-day': handleToggleHabitDay,
+  'toggle-habit-copy': handleToggleHabitCopy,
   'select-habit-freq': handleSelectHabitFreq,
   'toggle-habit-form-day': handleToggleHabitFormDay,
   'select-habit-section': handleSelectHabitSection,
@@ -963,12 +1050,14 @@ const UI_ACTIONS = {
   'add-habit-reminder': handleAddHabitReminder,
   'remove-habit-reminder': handleRemoveHabitReminder,
   'wake-up-now': handleWakeUpNow,
+  'quick-set-date': handleQuickSetDate,
   'select-history-cat': handleSelectHistoryCat,
   'pomo-mode': handlePomoMode,
   'pomo-toggle': handlePomoToggle,
   'pomo-reset': handlePomoReset,
   'pomo-finish': handlePomoFinish,
-  'pomo-sound': handlePomoSound
+  'pomo-sound': handlePomoSound,
+  'manual-focus-preset': handleManualFocusPreset
 }
 
 const handleClick = (event) => {
@@ -1018,6 +1107,9 @@ const handleInput = (event) => {
   }
   if (field.matches('[data-pomo-task]') && event.type === 'change') {
     selectPomodoroTask(field.value)
+  }
+  if (field.matches('[data-pomo-volume]')) {
+    setAmbientVolume(field.value)
   }
   if (field.matches('[data-history-date]') && event.type === 'change') {
     if (isValidDateKey(field.value)) navigate(`#/history?date=${field.value}`)
